@@ -34,5 +34,29 @@ check('border edit dirties neighbour', a.dirty && b.dirty);
 check('getBlock reads setBlock', w3.getBlock(0, 40, 3) === Id.PLANKS);
 check('negative coords map correctly', w3.getBlock(-1, 5, -1) === w3.getChunk(-1, -1).get(S - 1, 5, S - 1));
 
+// ---- Session 2: physics + raycast ----
+import { stepBody, PLAYER_H, overlapsBlock, type Body } from '../src/game/physics';
+import { raycast } from '../src/game/raycast';
+const fw = new World(2);
+const fc = fw.getChunk(0, 0);
+fc.blocks.fill(0);
+for (let y = 0; y <= 10; y++) for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) fc.set(x, y, z, Id.STONE);
+const body: Body = { x: 8.5, y: 20, z: 8.5, vx: 0, vy: 0, vz: 0, onGround: false };
+for (let i = 0; i < 120; i++) { body.vy = Math.max(body.vy - 32 / 60, -60); stepBody(fw, body, 1 / 60); }
+check('player lands on floor (y~11)', Math.abs(body.y - 11) < 0.01 && body.onGround);
+// wall at x=11 (y 11..13): walking +x must stop at 11 - 0.3
+for (let y = 11; y <= 13; y++) for (let z = 0; z < 16; z++) fc.set(11, y, z, Id.STONE);
+body.vx = 5;
+for (let i = 0; i < 120; i++) { body.vy = Math.max(body.vy - 32 / 60, -60); stepBody(fw, body, 1 / 60); body.vx = 5; }
+check('wall stops player (x~10.7)', body.x < 10.71 && body.x > 10.6);
+check('fast fall does not tunnel', (() => { const b: Body = { x: 4.5, y: 40, z: 4.5, vx: 0, vy: -60, vz: 0, onGround: false }; for (let i = 0; i < 30; i++) stepBody(fw, b, 1 / 20); return b.y >= 10.99; })());
+check('headroom: PLAYER_H sane', PLAYER_H === 1.8);
+const hit = raycast(fw, 5.5, 20.5, 5.5, 0, -1, 0, 20);
+check('raycast down hits floor top, normal +y', !!hit && hit.y === 10 && hit.ny === 1 && hit.x === 5 && hit.z === 5);
+check('raycast out of reach = null', raycast(fw, 5.5, 20.5, 5.5, 0, -1, 0, 5) === null);
+const hx = raycast(fw, 9.5, 12.5, 8.5, 1, 0, 0, 6);
+check('raycast sideways hits wall, normal -x', !!hx && hx.x === 11 && hx.nx === -1);
+check('overlapsBlock detects own cell', overlapsBlock({ ...body, x: 5.5, y: 11, z: 5.5 }, 5, 11, 5) && !overlapsBlock({ ...body, x: 5.5, y: 11, z: 5.5 }, 7, 11, 5));
+
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

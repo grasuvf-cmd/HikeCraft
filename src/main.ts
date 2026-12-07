@@ -1,35 +1,46 @@
 import * as THREE from 'three';
 import { World } from './world/world';
+import { BLOCKS } from './world/blocks';
 import { buildAtlas } from './render/atlas';
 import { createMesher } from './render/mesher';
 import { ChunkRenderer } from './render/chunkRenderer';
-import { FlyControls } from './game/controls';
+import { Sky } from './render/sky';
+import { Input } from './game/input';
+import { Player } from './game/player';
+import { Interaction, HOTBAR_BLOCKS } from './game/interaction';
+import { Hotbar } from './ui/hotbar';
 
-const SKY = 0x87ceeb;
 const RENDER_RADIUS = 6; // chunks
 
-const container = document.getElementById('app')!;
 const overlay = document.getElementById('overlay')!;
 const debug = document.getElementById('debug')!;
 
 const renderer = new THREE.WebGLRenderer({ antialias: false });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
-container.appendChild(renderer.domElement);
+document.getElementById('app')!.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(SKY);
-scene.fog = new THREE.Fog(SKY, RENDER_RADIUS * 16 * 0.6, RENDER_RADIUS * 16 * 0.95);
-
+scene.background = new THREE.Color(0x87ceeb);
+scene.fog = new THREE.Fog(0x87ceeb, RENDER_RADIUS * 16 * 0.6, RENDER_RADIUS * 16 * 0.95);
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 600);
-camera.position.set(8, 45, 8);
+camera.rotation.order = 'YXZ';
 
 const world = new World(1337);
 const atlas = buildAtlas();
 const material = new THREE.MeshBasicMaterial({ map: atlas.texture, vertexColors: true, alphaTest: 0.5 });
 const chunks = new ChunkRenderer(scene, world, createMesher(atlas.uv), material, RENDER_RADIUS);
-const controls = new FlyControls(renderer.domElement, (locked) => { overlay.style.display = locked ? 'none' : 'flex'; });
+const sky = new Sky(scene);
+const hotbar = new Hotbar(HOTBAR_BLOCKS, atlas);
+
+const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004)), new THREE.LineBasicMaterial({ color: 0x000000 }));
+outline.visible = false;
+scene.add(outline);
+
+const input = new Input(renderer.domElement, (locked) => { overlay.style.display = locked ? 'none' : 'flex'; });
 overlay.addEventListener('click', () => renderer.domElement.requestPointerLock());
+const player = Player.spawnAt(world, 8.5, 8.5);
+const interaction = new Interaction();
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -37,19 +48,36 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-let last = performance.now(), acc = 0, frames = 0, fps = 0;
+let last = performance.now(), acc = 0, frames = 0;
 function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
-  controls.update(dt, camera);
-  chunks.update(camera.position.x, camera.position.z, 2);
+
+  if (input.locked) {
+    player.update(dt, input, world);
+    interaction.update(dt, input, player, world);
+    hotbar.select(interaction.selected);
+  }
+  input.endFrame();
+
+  const [ex, ey, ez] = player.eye();
+  camera.position.set(ex, ey, ez);
+  camera.rotation.set(player.pitch, player.yaw, 0);
+  const h = interaction.hit;
+  outline.visible = !!h;
+  if (h) outline.position.set(h.x + 0.5, h.y + 0.5, h.z + 0.5);
+
+  chunks.update(ex, ez, 2);
+  sky.update(dt, camera, material);
   renderer.render(scene, camera);
 
   acc += dt; frames++;
   if (acc >= 0.5) {
-    fps = Math.round(frames / acc); acc = 0; frames = 0;
-    const p = camera.position;
-    debug.textContent = `HikeCraft  ${fps} fps\nxyz ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}\nchunks ${chunks.stats.chunks}  tris ${chunks.stats.triangles}`;
+    const b = player.body;
+    debug.textContent = `HikeCraft  ${Math.round(frames / acc)} fps  ${sky.clockText()}${player.flying ? '  [FLY]' : ''}\n` +
+      `xyz ${b.x.toFixed(1)} ${b.y.toFixed(1)} ${b.z.toFixed(1)}\nchunks ${chunks.stats.chunks}  tris ${chunks.stats.triangles}\n` +
+      `holding ${BLOCKS[HOTBAR_BLOCKS[interaction.selected]].name}` + (h ? `  looking at ${BLOCKS[world.getBlock(h.x, h.y, h.z)].name}` : '');
+    acc = 0; frames = 0;
   }
   requestAnimationFrame(frame);
 }

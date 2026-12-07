@@ -30,7 +30,7 @@ export class Sky {
     scene.add(this.stars);
   }
 
-  update(dt: number, camera: THREE.Camera, worldMaterial: THREE.MeshBasicMaterial): void {
+  update(dt: number, camera: THREE.Camera, worldMaterials: THREE.MeshBasicMaterial[]): void {
     this.time = (this.time + dt / Sky.DAY_LENGTH) % 1;
     const ang = this.time * Math.PI * 2, sy = Math.sin(ang), sx = Math.cos(ang);
     this.daylight = smooth(-0.12, 0.3, sy);
@@ -39,7 +39,7 @@ export class Sky {
     this.tmp.lerp(SUNSET, Math.max(0, 1 - Math.abs(sy) / 0.3) * 0.55);
     (this.scene.background as THREE.Color).copy(this.tmp);
     (this.scene.fog as THREE.Fog).color.copy(this.tmp);
-    worldMaterial.color.setScalar(0.28 + 0.72 * this.daylight);
+    for (const m of worldMaterials) m.color.setScalar(0.28 + 0.72 * this.daylight);
 
     const dir = new THREE.Vector3(sx, sy, 0.25).normalize().multiplyScalar(400);
     this.sun.position.copy(camera.position).add(dir); this.sun.lookAt(camera.position);

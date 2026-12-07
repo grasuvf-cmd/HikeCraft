@@ -3,6 +3,7 @@ import type { Input } from './input';
 import type { World } from '../world/world';
 import { CHUNK_HEIGHT } from '../world/chunk';
 import { BLOCKS } from '../world/blocks';
+import { surfaceInfo, SEA } from '../world/generator';
 
 const SENSITIVITY = 0.0022;
 const GRAVITY = 32, JUMP = 9.0, TERMINAL = 60;
@@ -18,10 +19,20 @@ export class Player {
     this.body = { x, y, z, vx: 0, vy: 0, vz: 0, onGround: false };
   }
 
-  static spawnAt(world: World, x: number, z: number): Player {
-    let y = CHUNK_HEIGHT - 1;
-    while (y > 0 && !BLOCKS[world.getBlock(Math.floor(x), y, Math.floor(z))].solid) y--;
-    return new Player(x, y + 1.01, z);
+  /** Spirals out from the origin to find dry land with free space above it. */
+  static spawn(world: World): Player {
+    for (let r = 0; r < 3000; r += 12) {
+      const steps = Math.max(1, Math.floor((2 * Math.PI * r) / 12));
+      for (let k = 0; k < steps; k++) {
+        const x = Math.round(r * Math.cos((k / steps) * Math.PI * 2)), z = Math.round(r * Math.sin((k / steps) * Math.PI * 2));
+        const c = surfaceInfo(world.seed, x, z);
+        if (c.height < SEA + 2 || c.height > SEA + 25) continue;
+        const ok = BLOCKS[world.getBlock(x, c.height, z)].solid && [1, 2, 3].every((dy) => !BLOCKS[world.getBlock(x, c.height + dy, z)].solid) &&
+          [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => !BLOCKS[world.getBlock(x + dx, c.height + 1, z + dz)].solid);
+        if (ok) return new Player(x + 0.5, c.height + 1.01, z + 0.5);
+      }
+    }
+    return new Player(0.5, CHUNK_HEIGHT - 2, 0.5);
   }
 
   update(dt: number, input: Input, world: World): void {
@@ -44,6 +55,11 @@ export class Player {
       const speed = sprint ? 20 : 10;
       b.vx = mx * speed; b.vz = mz * speed;
       b.vy = ((k.has('Space') ? 1 : 0) - (k.has('KeyC') ? 1 : 0)) * speed;
+    } else if (BLOCKS[world.getBlock(Math.floor(b.x), Math.floor(b.y + 0.4), Math.floor(b.z))].liquid) {
+      const speed = sprint ? 3.6 : 2.6, a = 20 * dt;
+      b.vx = approach(b.vx, mx * speed, a);
+      b.vz = approach(b.vz, mz * speed, a);
+      b.vy = approach(b.vy, k.has('Space') ? 4.4 : -2.2, 28 * dt);
     } else {
       const speed = sprint ? 5.6 : 4.3;
       const a = (b.onGround ? 60 : 14) * dt;

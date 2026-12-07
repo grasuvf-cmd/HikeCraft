@@ -19,6 +19,10 @@ export class World {
     return c;
   }
 
+  hasChunk(cx: number, cz: number): boolean { return this.chunks.has(World.key(cx, cz)); }
+
+  biomeAt(x: number, z: number): number { return this.getChunk(x >> 4, z >> 4).biomes[(x & 15) + (z & 15) * 16]; }
+
   getBlock(x: number, y: number, z: number): number {
     if (y < 0 || y >= H) return 0;
     return this.getChunk(x >> 4, z >> 4).get(x & 15, y, z & 15);

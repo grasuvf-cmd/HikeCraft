@@ -5,6 +5,7 @@ Commands: `npm install`, `npm run dev`, `npm run smoke` (headless tests), `npm r
 
 ## Status
 - Session 0: repo initialized.
+- **Session 3 DONE: terrain & biomes.** 33 smoke tests + build pass; NOT yet visually verified in a browser (nobody has run Sessions 1-3 visually yet, so expect small visual bugs and report them first). Added: `world/noise.ts` (seeded Perlin + fbm), `world/biomes.ts` (12 biomes: plains, forest, desert, taiga, snowy plains, savanna, jungle, swamp, mountains, ocean, mesa, beach; grass/leaf tint palette baked into atlas variants `name#tintIndex`), `world/generator.ts` (continent/erosion/peak noise heights, climate biomes, 4-block-grid interpolated caves (tunnels + caverns, lava below y10), 6 ores + andesite/diorite/granite/gravel blobs, 5 tree species, plants, cactus, mesa terracotta bands, ice caps on cold oceans), **CHUNK_HEIGHT is now 128 and SEA = 40 (save format depends on these, don't change after Session 4)**, water + lava, translucent water pass (separate mesh/material, surface lowered 0.1), cross-quad plants, swimming, underwater fog/overlay, creative palette (Q/E swap the selected slot's block), spawn search, per-frame generation + meshing budgets (`ChunkRenderer`). Dev tool: `npm run biomes [seed]` prints biome histogram.
 - **Session 2 DONE: player & interaction.** Smoke tests (17) + build pass; NOT yet visually verified in a browser. Added: `game/physics.ts` (pure AABB collision, substepped), `game/raycast.ts` (voxel DDA), `game/input.ts` (pointer lock, keys, mouse, wheel), `game/player.ts` (walk/sprint/jump/gravity, F = fly toggle), `game/interaction.ts` (break/place with 0.2s repeat, reach 6, can't place inside self, bedrock unbreakable, creative hotbar), `ui/hotbar.ts` (DOM hotbar drawn from atlas), `render/sky.ts` (600s day, sky/fog colours, square sun/moon, stars, world brightness).
 - **Session 1 DONE: engine core.** Verified: headless smoke tests pass, TypeScript + production build pass. NOT yet verified visually in a browser (no browser in the build sandbox), so first thing to do: run `npm run dev` and report anything odd.
 
@@ -21,8 +22,12 @@ Commands: `npm install`, `npm run dev`, `npm run smoke` (headless tests), `npm r
 - Generated chunks live only in memory; persistence arrives in Session 4 (save only player edits as diffs vs. the seeded generator).
 - Chunk height is 64 (terrain around y=24). Revisit if taller mountains/deeper caves need more (changing it affects save format, decide before Session 4).
 
-## Next: Session 3 (terrain & biomes)
-Seeded noise terrain (continental/erosion/temperature/humidity maps), ~11 biomes (plains, forest, desert, taiga, snow, savanna, jungle, swamp, mountains, ocean, mesa), caves + ores, water/lava (needs a transparent material pass + swimming), per-biome surface blocks/trees/vegetation. New blocks append to the registry (ids 10+). Decide chunk height (64 now) BEFORE Session 4 save format. Consider moving meshing to a Web Worker.
+## Next: Session 4 (saving)
+IndexedDB persistence: world list/menu, per-world metadata (seed, name, time, player pos/rot, hotbar), chunk storage as DIFFS vs the seeded generator (store only chunks that were edited; apply edits after generateChunk), autosave + save on tab close, export/import save file, versioned format with migrations. Chunk edits must be tracked (World.setBlock -> mark chunk `modified`). Unload far chunk data from memory once saved.
+
+## Known gaps after Session 3
+- No water flow simulation (static oceans/lakes only), no rivers. No fall damage/drowning/lava damage yet (health arrives in Session 5). Lava/water have no light; real lighting in Session 6. Block breaking is instant (no hardness) until Session 5. Trees can overlap each other and don't cross chunk borders (by design).
+- Mesher/generator still run on the main thread (fine at radius 6, ~9 ms/chunk generation). Worker move is a Session 11 item unless it stutters.
 
 ## Roadmap
-1 Engine core (done) | 2 Player & interaction (done) | 3 Terrain & biomes | 4 Saving | 5 Inventory & crafting | 6 Blocks round 2 & lighting | 7 Passive mobs | 8 Hostile mobs (no bosses) | 9 Extra depth (structures, XP, weather, Nether-style dimension) | 10 Audio/UI/settings (rebindable keys, gamepad) | 11 Performance | 12 Desktop packaging (Tauri/Electron)
+1 Engine core (done) | 2 Player & interaction (done) | 3 Terrain & biomes (done) | 4 Saving | 5 Inventory & crafting | 6 Blocks round 2 & lighting | 7 Passive mobs | 8 Hostile mobs (no bosses) | 9 Extra depth (structures, XP, weather, Nether-style dimension) | 10 Audio/UI/settings (rebindable keys, gamepad) | 11 Performance | 12 Desktop packaging (Tauri/Electron)

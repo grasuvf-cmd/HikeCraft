@@ -7,15 +7,13 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: system-ui, sans-serif; }
   canvas { display: block; }
+  #crosshair, #debug { display: none; }
+  body.ingame #crosshair, body.ingame #debug { display: block; }
   #crosshair { position: fixed; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; pointer-events: none; }
   #crosshair::before, #crosshair::after { content: ""; position: absolute; background: rgba(255,255,255,.85); mix-blend-mode: difference; }
   #crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
   #crosshair::after { top: 8px; left: 0; height: 2px; width: 18px; }
   #debug { position: fixed; left: 8px; top: 8px; color: #fff; font: 12px/1.4 monospace; text-shadow: 1px 1px #000; white-space: pre; pointer-events: none; }
-  #overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    background: rgba(0,0,0,.55); color: #fff; cursor: pointer; text-align: center; }
-  #overlay h1 { font-size: 56px; margin: 0 0 8px; letter-spacing: 2px; }
-  #overlay p { margin: 4px 0; opacity: .9; }
 </style>
 </head>
 <body>
@@ -23,11 +21,6 @@
 <div id="crosshair"></div>
 <div id="debug"></div>
 <div id="underwater" style="position:fixed;inset:0;background:rgba(20,70,160,.35);pointer-events:none;display:none"></div>
-<div id="overlay">
-  <h1>HikeCraft</h1>
-  <p>Click to play</p>
-  <p>WASD move &middot; Space jump &middot; Shift sprint &middot; F toggle fly (Space up, C down)</p><p>Left click break &middot; Right click place &middot; 1-9 / wheel select &middot; Q/E swap the slot's block &middot; Esc release mouse</p>
-</div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

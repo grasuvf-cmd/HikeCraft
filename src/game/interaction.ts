@@ -1,6 +1,6 @@
 import { raycast, type Hit } from './raycast';
 import { overlapsBlock } from './physics';
-import { BLOCKS, Id } from '../world/blocks';
+import { BLOCKS, DEFAULT_HOTBAR, Id } from '../world/blocks';
 import { CHUNK_HEIGHT } from '../world/chunk';
 import type { Input } from './input';
 import type { Player } from './player';
@@ -9,7 +9,6 @@ import type { World } from '../world/world';
 export const REACH = 6;
 /** Creative palette (infinite blocks). Replaced by a real inventory in Session 5. */
 export const PALETTE: number[] = BLOCKS.filter((b) => b.id !== 0 && !b.liquid).map((b) => b.id);
-export const DEFAULT_HOTBAR: number[] = [Id.GRASS, Id.DIRT, Id.STONE, Id.COBBLESTONE, Id.PLANKS, Id.LOG, Id.SAND, Id.LEAVES, Id.BEDROCK];
 
 export class Interaction {
   hit: Hit | null = null;

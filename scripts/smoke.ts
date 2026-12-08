@@ -8,6 +8,11 @@ import { SEA, surfaceInfo } from '../src/world/generator';
 import { stepBody, overlapsBlock, type Body } from '../src/game/physics';
 import { raycast } from '../src/game/raycast';
 import { Player } from '../src/game/player';
+import 'fake-indexeddb/auto';
+import { rleDecode, rleEncode } from '../src/save/codec';
+import { SaveStore } from '../src/save/storage';
+import { exportWorld, importWorld } from '../src/save/serialize';
+import { newWorldMeta, normalizeMeta, seedFromString, FORMAT_VERSION } from '../src/save/types';
 
 let failed = 0;
 const check = (name: string, ok: boolean, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); if (!ok) failed++; };
@@ -115,6 +120,75 @@ check('all 12 biome types occur', seen.size === BIOMES.length, `${seen.size}/${B
 // spawn lands on dry ground with room to stand
 const sp = Player.spawn(tw);
 check('spawn is on dry land with headroom', sp.body.y > SEA + 1 && !BLOCKS[tw.getBlock(Math.floor(sp.body.x), Math.floor(sp.body.y), Math.floor(sp.body.z))].solid, `at ${sp.body.x | 0},${sp.body.y | 0},${sp.body.z | 0}`);
+
+// ---- Session 4: saving ----
+const gc = tw.getChunk(3, -4);
+const enc = rleEncode(gc.blocks);
+check('RLE roundtrip is lossless', (rleDecode(enc, gc.blocks.length) ?? new Uint8Array(0)).every((v, i) => v === gc.blocks[i]), `${gc.blocks.length} -> ${enc.length} bytes (${((enc.length / gc.blocks.length) * 100).toFixed(1)}%)`);
+check('RLE rejects corrupt data', rleDecode(new Uint8Array([1, 0xff]), 100) === null && rleDecode(new Uint8Array([1, 5, 0]), 100) === null);
+
+const sw = new World(555);
+const sc = sw.getChunk(2, 2); sw.getChunk(9, 9);
+check('fresh chunks are not flagged modified', !sc.modified && sw.flush().length === 0);
+sw.setBlock(2 * 16 + 5, 100, 2 * 16 + 5, Id.PLANKS);
+const recs = sw.flush();
+check('only edited chunks are saved', recs.length === 1 && recs[0].cx === 2 && recs[0].cz === 2);
+check('flush clears modified; records stay pending until written', !sc.modified && sw.flush().length === 1);
+sw.markWritten(recs);
+check('markWritten clears pending', sw.flush().length === 0);
+const sw2 = new World(555, recs);
+check('edit survives reload', sw2.getBlock(2 * 16 + 5, 100, 2 * 16 + 5) === Id.PLANKS && sw2.getChunk(2, 2).biomes.every((v, i) => v === sc.biomes[i]));
+check('untouched blocks identical after reload', (() => { const a2 = sw.getChunk(2, 2), b2 = sw2.getChunk(2, 2); return a2.blocks.every((v, i) => v === b2.blocks[i]); })());
+sw2.setBlock(2 * 16 + 6, 100, 2 * 16 + 5, Id.LOG);
+sw2.pruneFar(100, 100, 3);
+check('prune evicts far chunks but keeps edits', sw2.chunks.size === 0 && sw2.getBlock(2 * 16 + 5, 100, 2 * 16 + 5) === Id.PLANKS && sw2.getBlock(2 * 16 + 6, 100, 2 * 16 + 5) === Id.LOG);
+
+check('seedFromString', seedFromString('123') === 123 && seedFromString('hello') === seedFromString('hello') && seedFromString('hello') !== seedFromString('world'));
+check('normalizeMeta fills defaults + rejects junk', (() => { const m = normalizeMeta({ id: 'x', seed: 5 }); let bad = 0; for (const j of [null, {}, { id: 1, seed: 2 }, { id: 'a', seed: 1, version: FORMAT_VERSION + 1 }]) { try { normalizeMeta(j); } catch { bad++; } } return m.hotbar.length === 9 && m.player === null && bad === 4; })());
+
+const store = await SaveStore.open();
+const meta = newWorldMeta('Test World', 777);
+await store.saveAll(meta, recs);
+const other = newWorldMeta('Other', 1);
+await store.saveAll(other, recs);
+check('store: list/get world', (await store.listWorlds()).length === 2 && (await store.getWorld(meta.id))?.name === 'Test World');
+const loaded = await store.loadChunks(meta.id);
+check('store: chunks roundtrip', loaded.length === 1 && loaded[0].blocks.length === recs[0].blocks.length && loaded[0].blocks.every((v, i) => v === recs[0].blocks[i]));
+await store.saveAll({ ...meta, lastPlayed: meta.lastPlayed + 1000, player: { x: 1.5, y: 70, z: 2.5, yaw: 1, pitch: 0.2, flying: true } }, []);
+check('store: meta update + player state', (await store.getWorld(meta.id))?.player?.flying === true && (await store.listWorlds())[0].id === meta.id);
+await store.deleteWorld(meta.id);
+check('store: delete removes only that world', (await store.getWorld(meta.id)) === null && (await store.loadChunks(meta.id)).length === 0 && (await store.loadChunks(other.id)).length === 1);
+
+const text = exportWorld(meta, recs);
+const imp = importWorld(text);
+check('export/import roundtrip', imp.meta.id === meta.id && imp.meta.seed === 777 && imp.chunks.length === 1 && imp.chunks[0].blocks.every((v, i) => v === recs[0].blocks[i]));
+check('import rejects bad files', ['', 'nope', '{}', JSON.stringify({ format: 'hikecraft-world', chunks: [{ cx: 0, cz: 0, blocks: 'AAAA', biomes: 'AAAA' }], meta }), JSON.stringify({ format: 'x' })].every((t) => { try { importWorld(t); return false; } catch { return true; } }));
+
+// player restore: stuck-in-rock positions are lifted out
+const rp = Player.restore(tw, { x: 40.5, y: 20, z: 40.5, yaw: 1, pitch: 0, flying: false });
+check('restore never leaves player inside blocks', !BLOCKS[tw.getBlock(40, Math.floor(rp.body.y), 40)].solid && rp.body.y >= 20);
+
+// ---- water exit regression (reported: could not climb out of water onto land) ----
+function ledgeTest(landTop: number): { x: number; y: number; ground: boolean } {
+  const lw = new World(3), lc = lw.getChunk(0, 0);
+  lc.blocks.fill(0);
+  for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
+    for (let y = 0; y <= 10; y++) lc.set(x, y, z, Id.STONE);
+    if (x < 8) for (let y = 11; y <= 13; y++) lc.set(x, y, z, Id.WATER);
+    else for (let y = 11; y <= landTop; y++) lc.set(x, y, z, Id.GRASS);
+  }
+  const pl = new Player(5.5, 11, 8.5);
+  pl.yaw = -Math.PI / 2; // facing +x, toward the land
+  const fake = { mdx: 0, mdy: 0, pressed: new Set<string>(), keys: new Set(['KeyW', 'Space']) } as unknown as import('../src/game/input').Input;
+  for (let i = 0; i < 60 * 4; i++) pl.update(1 / 60, fake, lw);
+  (fake.keys as Set<string>).delete('Space'); // let go and settle
+  for (let i = 0; i < 60; i++) pl.update(1 / 60, fake, lw);
+  return { x: pl.body.x, y: pl.body.y, ground: pl.body.onGround };
+}
+const flush = ledgeTest(13), step1 = ledgeTest(14), wall2 = ledgeTest(15);
+check('swim out onto land flush with water', flush.x > 9 && flush.ground, JSON.stringify(flush));
+check('swim out onto a 1-block ledge', step1.x > 9 && step1.ground && step1.y >= 15, JSON.stringify(step1));
+check('cannot climb a 2-block bank', wall2.x < 8, JSON.stringify(wall2));
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

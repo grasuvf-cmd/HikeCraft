@@ -52,3 +52,6 @@ export function blockTextureNames(): string[] {
   for (const b of BLOCKS) for (const t of [b.tex.top, b.tex.bottom, b.tex.side]) if (t) set.add(t);
   return [...set];
 }
+
+/** Default creative hotbar for new worlds. */
+export const DEFAULT_HOTBAR: number[] = [Id.GRASS, Id.DIRT, Id.STONE, Id.COBBLESTONE, Id.PLANKS, Id.LOG, Id.SAND, Id.LEAVES, Id.BEDROCK];

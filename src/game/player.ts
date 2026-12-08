@@ -1,4 +1,5 @@
-import { EYE_HEIGHT, stepBody, type Body } from './physics';
+import { EYE_HEIGHT, collides, stepBody, type Body } from './physics';
+import type { PlayerState } from '../save/types';
 import type { Input } from './input';
 import type { World } from '../world/world';
 import { CHUNK_HEIGHT } from '../world/chunk';
@@ -6,7 +7,7 @@ import { BLOCKS } from '../world/blocks';
 import { surfaceInfo, SEA } from '../world/generator';
 
 const SENSITIVITY = 0.0022;
-const GRAVITY = 32, JUMP = 9.0, TERMINAL = 60;
+const GRAVITY = 32, JUMP = 9.0, TERMINAL = 60, CLIMB_OUT = 10.5; // CLIMB_OUT clears a 1-block bank from the water surface
 const approach = (v: number, target: number, max: number) => v + Math.max(-max, Math.min(max, target - v));
 
 export class Player {
@@ -18,6 +19,16 @@ export class Player {
   constructor(x: number, y: number, z: number) {
     this.body = { x, y, z, vx: 0, vy: 0, vz: 0, onGround: false };
   }
+
+  /** Rebuilds a saved player; lifts them out of blocks if the terrain under them changed. */
+  static restore(world: World, s: PlayerState): Player {
+    const p = new Player(s.x, Math.max(0, Math.min(CHUNK_HEIGHT - 3, s.y)), s.z);
+    while (collides(world, p.body.x, p.body.y, p.body.z) && p.body.y < CHUNK_HEIGHT - 3) p.body.y += 1;
+    p.yaw = s.yaw; p.pitch = s.pitch; p.flying = s.flying;
+    return p;
+  }
+
+  state(): PlayerState { const b = this.body; return { x: b.x, y: b.y, z: b.z, yaw: this.yaw, pitch: this.pitch, flying: this.flying }; }
 
   /** Spirals out from the origin to find dry land with free space above it. */
   static spawn(world: World): Player {
@@ -60,6 +71,11 @@ export class Player {
       b.vx = approach(b.vx, mx * speed, a);
       b.vz = approach(b.vz, mz * speed, a);
       b.vy = approach(b.vy, k.has('Space') ? 4.4 : -2.2, 28 * dt);
+      // Climb out: swimming against a 1-block ledge with the space above it free gives a jump-sized boost.
+      if (k.has('Space') && (mx || mz)) {
+        const px = Math.floor(b.x + mx * 0.45), pz = Math.floor(b.z + mz * 0.45);
+        if (BLOCKS[world.getBlock(px, Math.floor(b.y + 0.5), pz)].solid && !BLOCKS[world.getBlock(px, Math.floor(b.y + 1.5), pz)].solid) b.vy = Math.max(b.vy, CLIMB_OUT);
+      }
     } else {
       const speed = sprint ? 5.6 : 4.3;
       const a = (b.onGround ? 60 : 14) * dt;

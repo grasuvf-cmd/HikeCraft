@@ -9,7 +9,8 @@ export class Hotbar {
 
   constructor(private atlas: Atlas) {
     const style = document.createElement('style');
-    style.textContent = `#hotbar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:4px;padding:4px;background:rgba(0,0,0,.45);border-radius:4px;pointer-events:none}
+    style.textContent = `#hotbar{display:none;position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:4px;padding:4px;background:rgba(0,0,0,.45);border-radius:4px;pointer-events:none}
+body.ingame #hotbar{display:flex}
 #hotbar .slot{width:46px;height:46px;box-sizing:border-box;border:3px solid #555;background:rgba(90,90,90,.55);display:flex;align-items:center;justify-content:center;position:relative}
 #hotbar .slot.sel{border-color:#fff;background:rgba(150,150,150,.6)}
 #hotbar canvas{width:32px;height:32px;image-rendering:pixelated}

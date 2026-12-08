@@ -72,6 +72,11 @@ export class ChunkRenderer {
     this.entries.set(k, { meshes, cx, cz });
   }
 
+  disposeAll(): void {
+    for (const e of this.entries.values()) this.dispose(e);
+    this.entries.clear();
+  }
+
   private dispose(e: Entry): void {
     for (const m of e.meshes) { this.scene.remove(m); m.geometry.dispose(); }
   }

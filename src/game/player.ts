@@ -15,6 +15,8 @@ export class Player {
   yaw = 0;
   pitch = 0;
   flying = false;
+  // per-frame facts for survival logic
+  jumped = false; sprinting = false; moved = 0;
 
   constructor(x: number, y: number, z: number) {
     this.body = { x, y, z, vx: 0, vy: 0, vz: 0, onGround: false };
@@ -46,10 +48,12 @@ export class Player {
     return new Player(0.5, CHUNK_HEIGHT - 2, 0.5);
   }
 
-  update(dt: number, input: Input, world: World): void {
+  update(dt: number, input: Input, world: World, opts: { canFly: boolean; canSprint: boolean } = { canFly: true, canSprint: true }): void {
+    this.jumped = false;
     this.yaw -= input.mdx * SENSITIVITY;
     this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch - input.mdy * SENSITIVITY));
-    if (input.pressed.has('KeyF')) this.flying = !this.flying;
+    if (input.pressed.has('KeyF') && opts.canFly) this.flying = !this.flying;
+    if (!opts.canFly) this.flying = false;
 
     const k = input.keys, b = this.body;
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
@@ -60,7 +64,9 @@ export class Player {
     if (k.has('KeyA')) { mx -= rx; mz -= rz; }
     const len = Math.hypot(mx, mz);
     if (len > 0) { mx /= len; mz /= len; }
-    const sprint = k.has('ShiftLeft');
+    const sprint = k.has('ShiftLeft') && opts.canSprint;
+    this.sprinting = sprint && (mx !== 0 || mz !== 0) && !this.flying;
+    const x0 = b.x, z0 = b.z;
 
     if (this.flying) {
       const speed = sprint ? 20 : 10;
@@ -82,9 +88,10 @@ export class Player {
       b.vx = approach(b.vx, mx * speed, a);
       b.vz = approach(b.vz, mz * speed, a);
       b.vy = Math.max(b.vy - GRAVITY * dt, -TERMINAL);
-      if (k.has('Space') && b.onGround) b.vy = JUMP;
+      if (k.has('Space') && b.onGround) { b.vy = JUMP; this.jumped = true; }
     }
     stepBody(world, b, dt);
+    this.moved = Math.hypot(b.x - x0, b.z - z0);
     if (b.y < -20) { b.y = CHUNK_HEIGHT; b.vy = 0; } // fell out of the world: reset above it
   }
 

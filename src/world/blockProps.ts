@@ -1,0 +1,61 @@
+// Mining rules: hardness, preferred tool, harvest tier and drops. Default: hardness 1, drops itself.
+import { BLOCKS, Id } from './blocks';
+import { Item, type ToolDef, type ToolType } from '../game/items';
+
+export interface DropSpec { id: number; min: number; max: number; chance: number }
+export interface BlockProps { hardness: number; tool?: ToolType; tier: number; requiresTool: boolean; drops: DropSpec[] | 'self' }
+const d = (id: number, min = 1, max = min, chance = 1): DropSpec => ({ id, min, max, chance });
+
+const stoneLike = (hardness: number, tier: number, drops: DropSpec[] | 'self' = 'self'): Partial<BlockProps> => ({ hardness, tool: 'pickaxe', tier, requiresTool: true, drops });
+const P: Record<number, Partial<BlockProps>> = {
+  [Id.STONE]: stoneLike(1.5, 0, [d(Id.COBBLESTONE)]), [Id.COBBLESTONE]: stoneLike(2, 0), [Id.SANDSTONE]: stoneLike(0.8, 0),
+  [Id.ANDESITE]: stoneLike(1.5, 0), [Id.DIORITE]: stoneLike(1.5, 0), [Id.GRANITE]: stoneLike(1.5, 0),
+  [Id.TERRACOTTA]: stoneLike(1.25, 0), [Id.ORANGE_TERRACOTTA]: stoneLike(1.25, 0), [Id.RED_TERRACOTTA]: stoneLike(1.25, 0),
+  [Id.WHITE_TERRACOTTA]: stoneLike(1.25, 0), [Id.YELLOW_TERRACOTTA]: stoneLike(1.25, 0),
+  [Id.COAL_ORE]: stoneLike(3, 0, [d(Item.COAL)]), [Id.IRON_ORE]: stoneLike(3, 1), [Id.GOLD_ORE]: stoneLike(3, 2),
+  [Id.DIAMOND_ORE]: stoneLike(3, 2, [d(Item.DIAMOND)]), [Id.REDSTONE_ORE]: stoneLike(3, 2, [d(Item.REDSTONE, 4, 5)]), [Id.LAPIS_ORE]: stoneLike(3, 1, [d(Item.LAPIS, 4, 8)]),
+  [Id.ICE]: { hardness: 0.5, tool: 'pickaxe', drops: [] },
+  [Id.DIRT]: { hardness: 0.5, tool: 'shovel' }, [Id.GRASS]: { hardness: 0.6, tool: 'shovel', drops: [d(Id.DIRT)] },
+  [Id.SAND]: { hardness: 0.5, tool: 'shovel' }, [Id.RED_SAND]: { hardness: 0.5, tool: 'shovel' }, [Id.GRAVEL]: { hardness: 0.6, tool: 'shovel' },
+  [Id.CLAY]: { hardness: 0.6, tool: 'shovel' }, [Id.SNOW]: { hardness: 0.2, tool: 'shovel' },
+  [Id.LOG]: { hardness: 2, tool: 'axe' }, [Id.BIRCH_LOG]: { hardness: 2, tool: 'axe' }, [Id.SPRUCE_LOG]: { hardness: 2, tool: 'axe' },
+  [Id.JUNGLE_LOG]: { hardness: 2, tool: 'axe' }, [Id.ACACIA_LOG]: { hardness: 2, tool: 'axe' }, [Id.PLANKS]: { hardness: 2, tool: 'axe' },
+  [Id.CRAFTING_TABLE]: { hardness: 2.5, tool: 'axe' },
+  [Id.LEAVES]: { hardness: 0.2, drops: [d(Item.STICK, 1, 2, 0.05), d(Item.APPLE, 1, 1, 0.02)] },
+  [Id.CACTUS]: { hardness: 0.4 }, [Id.TALL_GRASS]: { hardness: 0, drops: [] }, [Id.DEAD_BUSH]: { hardness: 0, drops: [d(Item.STICK, 0, 2)] },
+  [Id.DANDELION]: { hardness: 0 }, [Id.POPPY]: { hardness: 0 },
+  [Id.BEDROCK]: { hardness: -1 }, [Id.WATER]: { hardness: -1 }, [Id.LAVA]: { hardness: -1 },
+};
+
+export function blockProps(id: number): BlockProps {
+  return { hardness: 1, tier: 0, requiresTool: false, drops: 'self', ...(P[id] ?? {}) };
+}
+
+export const canHarvest = (id: number, tool: ToolDef | null): boolean => {
+  const p = blockProps(id);
+  if (!p.requiresTool) return true;
+  return !!tool && tool.type === p.tool && tool.tier >= p.tier;
+};
+
+/** Seconds to break `id` while holding `tool` (null = bare hand). Infinity = unbreakable. */
+export function breakTime(id: number, tool: ToolDef | null): number {
+  const p = blockProps(id);
+  if (p.hardness < 0) return Infinity;
+  if (p.hardness === 0) return 0;
+  const right = !!tool && tool.type === p.tool;
+  return (p.hardness * (canHarvest(id, tool) ? 1.5 : 5)) / (right ? tool!.speed : 1);
+}
+
+/** Items dropped by breaking `id` (empty if the tool is too weak). */
+export function rollDrops(id: number, tool: ToolDef | null, rnd: () => number = Math.random): { id: number; n: number }[] {
+  if (!BLOCKS[id] || !canHarvest(id, tool)) return [];
+  const p = blockProps(id);
+  if (p.drops === 'self') return [{ id, n: 1 }];
+  const out: { id: number; n: number }[] = [];
+  for (const s of p.drops) {
+    if (rnd() >= s.chance) continue;
+    const n = s.min + Math.floor(rnd() * (s.max - s.min + 1));
+    if (n > 0) out.push({ id: s.id, n });
+  }
+  return out;
+}

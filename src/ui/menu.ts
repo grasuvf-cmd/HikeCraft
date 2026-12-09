@@ -1,12 +1,13 @@
-import type { WorldMeta } from '../save/types';
+import type { GameMode, WorldMeta } from '../save/types';
 
 export interface MenuHandlers {
   onPlay(id: string): void;
-  onCreate(name: string, seedText: string): void;
+  onCreate(name: string, seedText: string, mode: GameMode): void;
   onDelete(id: string): void;
   onExport(id: string): void;
   onImport(file: File): void;
   onResume(): void;
+  onRespawn(): void;
   onQuit(): void;
   onExportCurrent(): void;
 }
@@ -69,7 +70,7 @@ export class Menu {
         else this.h.onDelete(w.id);
       }, 'small');
       return el('div', { class: 'world' },
-        el('div', { class: 'info' }, el('div', { class: 'name' }, w.name), el('div', { class: 'meta' }, `Seed ${w.seed} · last played ${new Date(w.lastPlayed).toLocaleString()}`)),
+        el('div', { class: 'info' }, el('div', { class: 'name' }, w.name), el('div', { class: 'meta' }, `${w.mode === 'survival' ? 'Survival' : 'Creative'} · seed ${w.seed} · last played ${new Date(w.lastPlayed).toLocaleString()}`)),
         btn('Play', () => this.h.onPlay(w.id), 'primary small'), btn('Export', () => this.h.onExport(w.id), 'small'), del);
     });
     this.show(false,
@@ -84,15 +85,26 @@ export class Menu {
   showCreate(): void {
     const name = el('input', { type: 'text', value: 'New World', maxlength: '64' });
     const seed = el('input', { type: 'text', placeholder: 'leave empty for random', maxlength: '40' });
-    const go = () => this.h.onCreate(name.value, seed.value);
+    let mode: GameMode = 'survival';
+    const surv = btn('Survival', () => pick('survival'), 'primary');
+    const crea = btn('Creative', () => pick('creative'));
+    const pick = (m: GameMode) => { mode = m; surv.classList.toggle('primary', m === 'survival'); crea.classList.toggle('primary', m === 'creative'); };
+    const go = () => this.h.onCreate(name.value, seed.value, mode);
     this.show(false, el('h2', {}, 'Create New World'),
       el('label', {}, 'World name'), name, el('label', {}, 'Seed (number or any text)'), seed,
+      el('label', {}, 'Game mode'), el('div', {}, surv, crea),
+      el('p', { class: 'sub' }, 'Survival: gather resources, craft, watch your health and hunger. Creative: unlimited blocks and flying.'),
       el('div', {}, btn('Create', go, 'primary'), btn('Back', () => this.backToMain())));
     name.focus(); name.select();
     seed.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
   }
   private backToMain: () => void = () => {};
   setBack(fn: () => void): void { this.backToMain = fn; }
+
+  showDeath(): void {
+    this.show(true, el('h1', {}, 'You died!'), el('p', { class: 'sub' }, 'Your items dropped where you fell.'),
+      el('div', {}, btn('Respawn', () => this.h.onRespawn(), 'primary'), btn('Save & Quit to Menu', () => this.h.onQuit())));
+  }
 
   showPause(status = '', busy = false): void {
     const resume = btn('Resume', () => this.h.onResume(), 'primary');
@@ -101,6 +113,6 @@ export class Menu {
     const exp = btn('Export World', () => this.h.onExportCurrent()); exp.disabled = busy || !this.canSave;
     this.show(true, el('h2', {}, 'Paused'), el('div', { class: 'msg' }, status),
       el('div', {}, resume), el('div', {}, exp, quit),
-      el('p', { class: 'sub' }, 'WASD move · Space jump · Shift sprint · F fly · LMB break · RMB place · 1-9/wheel/Q/E hotbar'));
+      el('p', { class: 'sub' }, 'WASD move · Space jump · Shift sprint · F fly (creative) · LMB mine · RMB place/use · E inventory · Q drop · 1-9/wheel hotbar'));
   }
 }

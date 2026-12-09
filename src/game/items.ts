@@ -1,0 +1,50 @@
+// Item registry. Ids < 256 are BLOCK items (id == block id). Ids >= 256 are non-block items. Ids are STABLE: only append.
+import { BLOCKS } from '../world/blocks';
+
+export type ToolType = 'pickaxe' | 'axe' | 'shovel' | 'sword';
+export interface ToolDef { type: ToolType; tier: number; speed: number; durability: number; damage: number }
+export interface FoodDef { hunger: number; sat: number }
+export interface ItemDef { id: number; name: string; icon: string; maxStack: number; block?: number; tool?: ToolDef; food?: FoodDef }
+
+export const Item = { STICK: 256, COAL: 257, IRON_INGOT: 258, GOLD_INGOT: 259, DIAMOND: 260, REDSTONE: 261, LAPIS: 262, APPLE: 263, BREAD: 264 } as const;
+
+export const TOOL_BASE = 270;
+export const TOOL_TYPES: ToolType[] = ['pickaxe', 'axe', 'shovel', 'sword'];
+// tier: minimum "harvest level" (wood 0, stone 1, iron 2, diamond 3; gold harvests like wood but mines fastest)
+export const TOOL_MATERIALS = [
+  { key: 'wooden', tier: 0, speed: 2, durability: 59, bonus: 0 },
+  { key: 'stone', tier: 1, speed: 4, durability: 131, bonus: 1 },
+  { key: 'iron', tier: 2, speed: 6, durability: 250, bonus: 2 },
+  { key: 'golden', tier: 0, speed: 12, durability: 32, bonus: 0 },
+  { key: 'diamond', tier: 3, speed: 8, durability: 1561, bonus: 3 },
+] as const;
+const BASE_DAMAGE: Record<ToolType, number> = { pickaxe: 2, axe: 3, shovel: 1.5, sword: 4 };
+export const toolId = (type: ToolType, material: number): number => TOOL_BASE + material * 4 + TOOL_TYPES.indexOf(type);
+
+const ITEMS = new Map<number, ItemDef>();
+const plain = (id: number, name: string, extra: Partial<ItemDef> = {}) => ITEMS.set(id, { id, name, icon: 'item_' + name, maxStack: 64, ...extra });
+plain(Item.STICK, 'stick'); plain(Item.COAL, 'coal'); plain(Item.IRON_INGOT, 'iron_ingot'); plain(Item.GOLD_INGOT, 'gold_ingot');
+plain(Item.DIAMOND, 'diamond'); plain(Item.REDSTONE, 'redstone'); plain(Item.LAPIS, 'lapis_lazuli');
+plain(Item.APPLE, 'apple', { food: { hunger: 4, sat: 2.4 } }); plain(Item.BREAD, 'bread', { food: { hunger: 5, sat: 6 } });
+TOOL_MATERIALS.forEach((m, mi) => TOOL_TYPES.forEach((t) => {
+  const id = toolId(t, mi), name = `${m.key}_${t}`;
+  ITEMS.set(id, { id, name, icon: 'item_' + name, maxStack: 1, tool: { type: t, tier: m.tier, speed: m.speed, durability: m.durability, damage: BASE_DAMAGE[t] + m.bonus - (t === 'shovel' ? 0.5 : 0) } });
+}));
+
+export function getItem(id: number): ItemDef | undefined {
+  if (id >= 256) return ITEMS.get(id);
+  const b = BLOCKS[id];
+  if (!b || id === 0 || b.liquid) return undefined;
+  return { id, name: b.name, icon: b.tex.side, maxStack: 64, block: id };
+}
+export const isValidItem = (id: number): boolean => Number.isInteger(id) && getItem(id) !== undefined;
+export const maxStack = (id: number): number => getItem(id)?.maxStack ?? 64;
+export const itemName = (id: number): string => (getItem(id)?.name ?? 'unknown').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+/** Non-block item icon texture names (for the atlas). */
+export const itemIconNames = (): string[] => [...ITEMS.values()].map((i) => i.icon);
+/** Everything a creative player can pick: all block items, then all other items. */
+export function allItemIds(): number[] {
+  const ids: number[] = [];
+  for (const b of BLOCKS) if (isValidItem(b.id)) ids.push(b.id);
+  return ids.concat([...ITEMS.keys()].sort((a, b) => a - b));
+}

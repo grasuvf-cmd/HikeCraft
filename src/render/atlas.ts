@@ -1,6 +1,7 @@
 // Original procedural pixel-art textures drawn to a canvas atlas (no external assets).
 import * as THREE from 'three';
 import { blockTextureNames } from '../world/blocks';
+import { itemIconNames, TOOL_MATERIALS, TOOL_TYPES, type ToolType } from '../game/items';
 import { TINTED, TINTS } from '../world/biomes';
 import type { UVRect } from './mesher';
 
@@ -75,11 +76,55 @@ const PAINTERS: Record<string, Painter> = {
   andesite: flat([136, 136, 136], 10), diorite: (x, y, r) => noisy([190, 190, 190], cellHash(x >> 1, y >> 1) < 0.3 ? 25 : 8, r), granite: flat([150, 103, 86], 12),
 };
 
+
+// ---- item icons (16x16 pixel art, transparent background) ----
+type Pts = [number, number][];
+const diag = (x0: number, y0: number, n: number): Pts => Array.from({ length: n }, (_, i) => [x0 + i, y0 - i] as [number, number]);
+const rows = (spec: [number, number, number][]): Pts => spec.flatMap(([y, a, b]) => Array.from({ length: b - a + 1 }, (_, i) => [a + i, y] as [number, number]));
+const layered = (layers: { pts: Pts; col: Tint; amt?: number; fn?: (x: number, y: number) => number }[]): Painter => {
+  const m = new Map<number, (typeof layers)[number]>();
+  for (const l of layers) for (const [x, y] of l.pts) m.set(x + y * 16, l);
+  return (x, y, r) => { const l = m.get(x + y * 16); return l ? noisy(l.col, l.amt ?? 8, r, l.fn ? l.fn(x, y) : 0) : CLEAR; };
+};
+const blob = (cx: number, cy: number, rx: number, ry: number): Pts => {
+  const out: Pts = [];
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1) out.push([x, y]);
+  return out;
+};
+const HANDLE: Tint = [118, 84, 44];
+const HEADS: Record<ToolType, { pts: Pts; handle: Pts }> = {
+  pickaxe: { handle: diag(3, 13, 9), pts: [[7, 3], [8, 2], [9, 2], [10, 2], [11, 3], [12, 4], [13, 5], [13, 6], [14, 7], [8, 3], [9, 3], [10, 3], [11, 4], [12, 5]] },
+  axe: { handle: diag(3, 13, 9), pts: [[9, 2], [10, 2], [11, 2], [8, 3], [9, 3], [10, 3], [11, 3], [12, 3], [9, 4], [10, 4], [11, 4], [12, 4], [10, 5], [11, 5]] },
+  shovel: { handle: diag(2, 14, 10), pts: [[11, 2], [12, 2], [10, 3], [11, 3], [12, 3], [13, 3], [10, 4], [11, 4], [12, 4], [13, 4], [11, 5], [12, 5]] },
+  sword: { handle: [[3, 13], [4, 12]], pts: [...diag(5, 11, 9), ...diag(6, 11, 9), [3, 10], [4, 11], [5, 12], [6, 13]] },
+};
+const toolIcon = (type: ToolType, head: Tint): Painter => layered([{ pts: HEADS[type].handle, col: HANDLE }, { pts: HEADS[type].pts, col: head, amt: 10 }]);
+const ingot = (col: Tint): Painter => layered([
+  { pts: rows([[6, 6, 13]]), col: sc(col, 1.15) }, { pts: rows([[7, 5, 12], [8, 4, 11]]), col }, { pts: rows([[9, 3, 10], [10, 3, 10]]), col: sc(col, 0.72) },
+]);
+const MATERIAL_COLORS: Tint[] = [[160, 130, 80], [125, 125, 125], [216, 216, 216], [252, 238, 75], [93, 219, 213]];
+const ITEM_PAINTERS: Record<string, Painter> = {
+  item_stick: layered([{ pts: [...diag(3, 13, 10), ...diag(4, 13, 9)], col: HANDLE }]),
+  item_coal: layered([{ pts: blob(8, 9, 5, 4), col: [38, 38, 38], amt: 14 }, { pts: [[6, 7], [10, 8], [7, 11]], col: [90, 90, 90] }]),
+  item_iron_ingot: ingot([216, 216, 216]), item_gold_ingot: ingot([252, 232, 70]),
+  item_diamond: layered([{ pts: rows([[3, 7, 8], [4, 6, 9], [5, 5, 10], [6, 4, 11], [7, 3, 12], [8, 4, 11], [9, 5, 10], [10, 6, 9], [11, 7, 8]]), col: [93, 219, 213], amt: 10 }, { pts: rows([[4, 7, 8], [5, 6, 8]]), col: [200, 255, 250] }]),
+  item_redstone: layered([{ pts: blob(8, 11, 6, 3), col: [190, 20, 20], amt: 25 }, { pts: [[6, 10], [9, 11], [11, 10]], col: [255, 80, 60] }]),
+  item_lapis_lazuli: layered([{ pts: blob(8, 9, 5, 4), col: [38, 80, 190], amt: 14 }, { pts: [[6, 7], [10, 9]], col: [120, 160, 240] }]),
+  item_apple: layered([{ pts: blob(8, 9, 5, 5), col: [200, 30, 30], amt: 14 }, { pts: [[6, 7], [7, 7]], col: [250, 150, 140] }, { pts: [[8, 3], [8, 4], [8, 5]], col: HANDLE }, { pts: [[9, 3], [10, 3], [10, 4]], col: [60, 150, 50] }]),
+  item_bread: layered([{ pts: blob(8, 9, 6, 3.5), col: [190, 140, 70], amt: 10 }, { pts: rows([[7, 4, 11]]), col: [150, 100, 45] }, { pts: [[6, 8], [9, 8]], col: [230, 190, 120] }]),
+};
+TOOL_MATERIALS.forEach((m, mi) => TOOL_TYPES.forEach((t) => { ITEM_PAINTERS[`item_${m.key}_${t}`] = toolIcon(t, MATERIAL_COLORS[mi]); }));
+Object.assign(PAINTERS, ITEM_PAINTERS, {
+  crafting_table_top: (x: number, y: number, r: () => number) => noisy([150, 112, 62], 6, r, x % 5 === 0 || y % 5 === 0 ? -35 : 0),
+  crafting_table_side: (x: number, y: number, r: () => number) => (y < 3 ? noisy([95, 68, 38], 6, r) : noisy([157, 125, 75], 7, r, (x + y) % 6 === 0 ? -30 : y % 4 === 3 ? -18 : 0)),
+});
+
 export interface Atlas { texture: THREE.CanvasTexture; uv: (name: string) => UVRect; canvas: HTMLCanvasElement }
 
 export function buildAtlas(): Atlas {
   const tiles: { name: string; base: string; tint: Tint }[] = [];
-  for (const name of blockTextureNames()) {
+  const names = [...blockTextureNames(), ...itemIconNames()];
+  for (const name of names) {
     if (TINTED.has(name)) TINTS.forEach((t, i) => tiles.push({ name: `${name}#${i}`, base: name, tint: t }));
     else tiles.push({ name, base: name, tint: [255, 255, 255] });
   }

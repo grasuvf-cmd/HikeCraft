@@ -144,7 +144,7 @@ sw2.pruneFar(100, 100, 3);
 check('prune evicts far chunks but keeps edits', sw2.chunks.size === 0 && sw2.getBlock(2 * 16 + 5, 100, 2 * 16 + 5) === Id.PLANKS && sw2.getBlock(2 * 16 + 6, 100, 2 * 16 + 5) === Id.LOG);
 
 check('seedFromString', seedFromString('123') === 123 && seedFromString('hello') === seedFromString('hello') && seedFromString('hello') !== seedFromString('world'));
-check('normalizeMeta fills defaults + rejects junk', (() => { const m = normalizeMeta({ id: 'x', seed: 5 }); let bad = 0; for (const j of [null, {}, { id: 1, seed: 2 }, { id: 'a', seed: 1, version: FORMAT_VERSION + 1 }]) { try { normalizeMeta(j); } catch { bad++; } } return m.hotbar.length === 9 && m.player === null && bad === 4; })());
+check('normalizeMeta fills defaults + rejects junk', (() => { const m = normalizeMeta({ id: 'x', seed: 5 }); let bad = 0; for (const j of [null, {}, { id: 1, seed: 2 }, { id: 'a', seed: 1, version: FORMAT_VERSION + 1 }]) { try { normalizeMeta(j); } catch { bad++; } } return m.inventory.length === 36 && m.mode === 'creative' && m.player === null && bad === 4; })());
 
 const store = await SaveStore.open();
 const meta = newWorldMeta('Test World', 777);

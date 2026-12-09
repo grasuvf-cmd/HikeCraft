@@ -4,6 +4,7 @@ import { createMesher } from './render/mesher';
 import { Input } from './game/input';
 import { Game, type Shared } from './game/game';
 import { Hotbar } from './ui/hotbar';
+import { Hud } from './ui/hud';
 import { Menu } from './ui/menu';
 import { SaveStore } from './save/storage';
 import { exportWorld, importWorld } from './save/serialize';
@@ -20,15 +21,15 @@ async function main(): Promise<void> {
 
   const atlas = buildAtlas();
   const sh: Shared = {
-    renderer, atlas, store, mesher: createMesher(atlas.uv), hotbar: new Hotbar(atlas),
+    renderer, atlas, store, mesher: createMesher(atlas.uv), hotbar: new Hotbar(atlas), hud: new Hud(), hooks: { onDeath: () => menu.showDeath() },
     mats: {
       main: new THREE.MeshBasicMaterial({ map: atlas.texture, vertexColors: true, alphaTest: 0.5 }),
       water: new THREE.MeshBasicMaterial({ map: atlas.texture, vertexColors: true, transparent: true, opacity: 0.72, depthWrite: false }),
     },
-    underwater: document.getElementById('underwater')!, debug: document.getElementById('debug')!,
+    underwater: document.getElementById('underwater')!, hurt: document.getElementById('hurt')!, debug: document.getElementById('debug')!,
     input: new Input(renderer.domElement, (locked) => {
       if (!game) return;
-      if (locked) menu.hide(); else menu.showPause();
+      if (locked) menu.hide(); else if (!game.uiBlocksPause) menu.showPause();
     }),
   };
 
@@ -63,8 +64,8 @@ async function main(): Promise<void> {
       try { const meta = await store.getWorld(id); if (!meta) return void refresh('World not found.'); await start(meta, await store.loadChunks(id)); }
       catch (e) { console.error(e); void refresh('Could not open that world.'); }
     },
-    onCreate: async (name, seedText) => {
-      const meta = newWorldMeta(name, seedFromString(seedText));
+    onCreate: async (name, seedText, mode) => {
+      const meta = newWorldMeta(name, seedFromString(seedText), mode);
       try { await store?.saveAll(meta, []); } catch (e) { console.error(e); }
       await start(meta, []);
     },
@@ -79,6 +80,7 @@ async function main(): Promise<void> {
       } catch (e) { void refresh(e instanceof Error ? e.message : 'Import failed.'); }
     },
     onResume: () => renderer.domElement.requestPointerLock(),
+    onRespawn: () => { game?.respawn(); renderer.domElement.requestPointerLock(); menu.hide(); },
     onQuit: async () => {
       if (!game) return;
       menu.showPause('Saving…', true);
@@ -102,11 +104,12 @@ async function main(): Promise<void> {
 
   window.addEventListener('resize', () => { renderer.setSize(window.innerWidth, window.innerHeight); game?.resize(window.innerWidth, window.innerHeight); });
 
+  let loopError = false;
   let last = performance.now();
   const loop = (now: number) => {
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
-    if (game) game.frame(dt);
+    try { if (game) game.frame(dt); } catch (e) { if (!loopError) console.error('Frame error (the game keeps running):', e); loopError = true; }
     sh.input.endFrame();
     requestAnimationFrame(loop);
   };

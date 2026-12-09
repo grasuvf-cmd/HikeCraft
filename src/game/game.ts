@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { World } from '../world/world';
-import { BLOCKS } from '../world/blocks';
+import { BLOCKS, Id } from '../world/blocks';
 import { BIOMES } from '../world/biomes';
 import { CHUNK_SIZE } from '../world/chunk';
 import { ChunkRenderer } from '../render/chunkRenderer';
@@ -10,34 +10,51 @@ import type { Mesher } from '../render/mesher';
 import { Input } from './input';
 import { Player } from './player';
 import { Interaction } from './interaction';
+import { Inventory, stackOf, type Stack } from './inventory';
+import { Vitals } from './vitals';
+import { DropManager } from './drops';
 import { Hotbar } from '../ui/hotbar';
+import { Hud } from '../ui/hud';
+import { InventoryScreen, type ScreenKind } from '../ui/inventoryScreen';
 import type { SaveStore } from '../save/storage';
-import type { SavedChunk, WorldMeta } from '../save/types';
+import type { GameMode, SavedChunk, WorldMeta } from '../save/types';
 
 export const RENDER_RADIUS = 6;
 const AUTOSAVE_SECONDS = 20;
 
 export interface Shared {
-  renderer: THREE.WebGLRenderer; input: Input; atlas: Atlas; hotbar: Hotbar; mesher: Mesher;
+  renderer: THREE.WebGLRenderer; input: Input; atlas: Atlas; hotbar: Hotbar; hud: Hud; mesher: Mesher;
   mats: { main: THREE.MeshBasicMaterial; water: THREE.MeshBasicMaterial };
-  underwater: HTMLElement; debug: HTMLElement; store: SaveStore | null;
+  underwater: HTMLElement; hurt: HTMLElement; debug: HTMLElement; store: SaveStore | null;
+  hooks: { onDeath(): void };
 }
+type UiState = 'none' | ScreenKind | 'dead';
 
-/** One loaded world: scene, player, chunks, sky and saving. */
+/** One loaded world: scene, player, chunks, sky, inventory, survival state and saving. */
 export class Game {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(75, 1, 0.1, 600);
   readonly world: World;
+  readonly mode: GameMode;
+  readonly inv: Inventory;
+  readonly vitals = new Vitals();
+  readonly drops: DropManager;
+  player: Player;
+  ui: UiState = 'none';
   private chunks: ChunkRenderer;
   private sky: Sky;
-  readonly player: Player;
   private interaction = new Interaction();
+  private screen: InventoryScreen;
   private outline: THREE.LineSegments;
+  private crack: THREE.Mesh;
+  private spawn: { x: number; y: number; z: number };
   private sinceSave = 0; private sinceGc = 0; private saving = false; private saveFailed = false;
   private fpsAcc = 0; private frames = 0; private fps = 0;
+  private hurtSeen = 0; private hurtAlpha = 0;
   private fogNear = RENDER_RADIUS * 16 * 0.6; private fogFar = RENDER_RADIUS * 16 * 0.95;
 
   constructor(private sh: Shared, private meta: WorldMeta, saved: SavedChunk[]) {
+    this.mode = meta.mode;
     this.scene.background = new THREE.Color(0x87ceeb);
     this.scene.fog = new THREE.Fog(0x87ceeb, this.fogNear, this.fogFar);
     this.camera.rotation.order = 'YXZ';
@@ -45,25 +62,91 @@ export class Game {
     this.chunks = new ChunkRenderer(this.scene, this.world, sh.mesher, sh.mats, RENDER_RADIUS);
     this.sky = new Sky(this.scene);
     this.sky.time = meta.time;
-    this.player = meta.player ? Player.restore(this.world, meta.player) : Player.spawn(this.world);
-    this.interaction.slots = [...meta.hotbar];
+
+    const sp = Player.spawn(this.world);
+    this.spawn = meta.spawn ?? { x: sp.body.x, y: sp.body.y, z: sp.body.z };
+    this.player = meta.player ? Player.restore(this.world, meta.player) : sp;
+    if (this.mode === 'survival') this.player.flying = false;
+
+    this.inv = Inventory.restore(meta.inventory);
+    this.vitals.health = meta.health; this.vitals.hunger = meta.hunger; this.vitals.saturation = meta.saturation;
     this.interaction.selected = meta.selected;
+    this.drops = new DropManager(this.scene, this.world, sh.atlas, sh.mats.main);
+    this.drops.restore(meta.drops);
+    this.screen = new InventoryScreen(sh.atlas, this.inv, {
+      mode: () => this.mode,
+      onClose: () => { this.ui = 'none'; sh.renderer.domElement.requestPointerLock(); },
+      dropOut: (s) => this.throwItem(s),
+    });
+
     this.outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004)), new THREE.LineBasicMaterial({ color: 0x000000 }));
     this.outline.visible = false;
-    this.scene.add(this.outline);
+    this.crack = new THREE.Mesh(new THREE.BoxGeometry(1.01, 1.01, 1.01), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthWrite: false }));
+    this.crack.visible = false;
+    this.scene.add(this.outline, this.crack);
+    document.body.classList.toggle('survival', this.mode === 'survival');
     this.resize(window.innerWidth, window.innerHeight);
   }
 
   resize(w: number, h: number): void { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
+  get uiBlocksPause(): boolean { return this.ui !== 'none'; }
+
+  openInventory(kind: ScreenKind): void {
+    if (this.ui !== 'none') return;
+    this.ui = kind;
+    this.sh.input.endFrame();
+    this.screen.open(kind);
+    document.exitPointerLock();
+  }
+
+  private throwItem(s: Stack): void {
+    const [ex, ey, ez] = this.player.eye(), [dx, dy, dz] = this.player.dir();
+    this.drops.spawn(ex + dx * 0.4, ey - 0.3, ez + dz * 0.4, s, [dx * 4, dy * 4 + 2, dz * 4], 1.5);
+  }
+
+  private die(): void {
+    const b = this.player.body;
+    for (const s of this.inv.clear()) this.drops.spawn(b.x, b.y + 1, b.z, s, undefined, 2);
+    this.ui = 'dead';
+    this.screen.close();
+    document.exitPointerLock();
+    this.sh.hooks.onDeath();
+  }
+
+  respawn(): void {
+    this.vitals.reset();
+    this.player = Player.restore(this.world, { x: this.spawn.x, y: this.spawn.y, z: this.spawn.z, yaw: this.player.yaw, pitch: 0, flying: false });
+    this.interaction.mining = null;
+    this.ui = 'none';
+  }
 
   frame(dt: number): void {
     const { input, hotbar, renderer, mats } = this.sh;
-    const playing = input.locked;
-    if (playing) {
-      this.player.update(dt, input, this.world);
-      this.interaction.update(dt, input, this.player, this.world);
+    const survival = this.mode === 'survival';
+    const playing = input.locked && this.ui === 'none';
+    if (playing && input.pressed.has('KeyE')) this.openInventory('inventory');
+
+    if (playing && this.ui === 'none') {
+      const p = this.player, b = p.body;
+      p.update(dt, input, this.world, { canFly: !survival, canSprint: !survival || this.vitals.hunger > 6 });
+      this.interaction.update(dt, input, p, this.world, { mode: this.mode, inv: this.inv, vitals: this.vitals, drops: this.drops, openCrafting: () => this.openInventory('crafting') });
+      if (survival) {
+        const id = (dy: number) => this.world.getBlock(Math.floor(b.x), Math.floor(b.y + dy), Math.floor(b.z));
+        const cactus = [[0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]].some(([ox, oz]) => [0.3, 1.2].some((dy) => this.world.getBlock(Math.floor(b.x + ox), Math.floor(b.y + dy), Math.floor(b.z + oz)) === Id.CACTUS));
+        this.vitals.update(dt, {
+          onGround: b.onGround, y: b.y, flying: p.flying, inLiquid: !!BLOCKS[id(0.4)].liquid, headInWater: id(1.62) === Id.WATER,
+          inLava: id(0.1) === Id.LAVA || id(0.9) === Id.LAVA, touchingCactus: cactus, sprinting: p.sprinting, moved: p.moved, jumped: p.jumped,
+        });
+        if (this.vitals.dead) this.die();
+      }
+      this.drops.update(dt, b.x, b.y, b.z, this.inv);
     }
-    hotbar.update(this.interaction.slots, this.interaction.selected);
+    hotbar.update(this.inv, this.interaction.selected);
+    if (survival) this.sh.hud.update(this.vitals);
+
+    if (this.vitals.hurtCount !== this.hurtSeen) { this.hurtSeen = this.vitals.hurtCount; this.hurtAlpha = 0.55; }
+    this.hurtAlpha = Math.max(0, this.hurtAlpha - dt * 1.6);
+    this.sh.hurt.style.opacity = String(this.hurtAlpha);
 
     const [ex, ey, ez] = this.player.eye();
     this.camera.position.set(ex, ey, ez);
@@ -71,6 +154,9 @@ export class Game {
     const h = this.interaction.hit;
     this.outline.visible = !!h && playing;
     if (h) this.outline.position.set(h.x + 0.5, h.y + 0.5, h.z + 0.5);
+    const m = this.interaction.mining;
+    this.crack.visible = !!m && m.progress > 0.02;
+    if (m) { this.crack.position.set(m.x + 0.5, m.y + 0.5, m.z + 0.5); (this.crack.material as THREE.MeshBasicMaterial).opacity = Math.min(0.75, m.progress * 0.8); }
 
     this.chunks.update(ex, ez, 2, 3);
     this.sinceGc += dt;
@@ -91,10 +177,10 @@ export class Game {
     this.fpsAcc += dt; this.frames++;
     if (this.fpsAcc >= 0.5) {
       this.fps = Math.round(this.frames / this.fpsAcc); this.fpsAcc = 0; this.frames = 0;
-      const b = this.player.body;
-      this.sh.debug.textContent = `HikeCraft  ${this.fps} fps  ${this.sky.clockText()}${this.player.flying ? '  [FLY]' : ''}${this.saving ? '  saving…' : ''}${this.saveFailed ? '  SAVE FAILED' : ''}\n` +
-        `xyz ${b.x.toFixed(1)} ${b.y.toFixed(1)} ${b.z.toFixed(1)}\nchunks ${this.chunks.stats.chunks}  tris ${this.chunks.stats.triangles}\n` +
-        `biome ${BIOMES[this.world.biomeAt(Math.floor(b.x), Math.floor(b.z))].name}  holding ${BLOCKS[this.interaction.slots[this.interaction.selected]].name}  (Q/E change block)` +
+      const b = this.player.body, held = this.inv.get(this.interaction.selected);
+      this.sh.debug.textContent = `HikeCraft  ${this.fps} fps  ${this.sky.clockText()}  ${this.mode}${this.player.flying ? ' [FLY]' : ''}${this.saving ? '  saving…' : ''}${this.saveFailed ? '  SAVE FAILED' : ''}\n` +
+        `xyz ${b.x.toFixed(1)} ${b.y.toFixed(1)} ${b.z.toFixed(1)}  chunks ${this.chunks.stats.chunks}  drops ${this.drops.list.length}\n` +
+        `biome ${BIOMES[this.world.biomeAt(Math.floor(b.x), Math.floor(b.z))].name}  holding ${held ? BLOCKS[held.id]?.name ?? 'item ' + held.id : 'nothing'}` +
         (h ? `  looking at ${BLOCKS[this.world.getBlock(h.x, h.y, h.z)].name}` : '');
     }
   }
@@ -109,7 +195,11 @@ export class Game {
     this.saving = true; this.sinceSave = 0;
     try {
       const recs = this.world.flush();
-      this.meta = { ...this.meta, lastPlayed: Date.now(), player: this.player.state(), hotbar: [...this.interaction.slots], selected: this.interaction.selected, time: this.sky.time };
+      const v = this.vitals;
+      this.meta = {
+        ...this.meta, lastPlayed: Date.now(), player: this.player.state(), selected: this.interaction.selected, time: this.sky.time,
+        inventory: this.inv.serialize(), health: v.dead ? 20 : Math.max(1, v.health), hunger: v.hunger, saturation: v.saturation, spawn: this.spawn, drops: this.drops.serialize(),
+      };
       await store.saveAll(this.meta, recs);
       this.world.markWritten(recs);
       this.saveFailed = false;
@@ -122,10 +212,15 @@ export class Game {
   }
 
   get id(): string { return this.meta.id; }
+  give(id: number, n = 1): void { const left = this.inv.add(stackOf(id, n)); if (left) this.throwItem(left); }
 
   dispose(): void {
+    this.screen.close();
     this.chunks.disposeAll();
+    this.drops.dispose();
     this.scene.clear();
     this.sh.underwater.style.display = 'none';
+    this.sh.hurt.style.opacity = '0';
+    document.body.classList.remove('survival');
   }
 }

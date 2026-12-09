@@ -12,7 +12,7 @@ export interface MeshData { main: MeshBuf | null; water: MeshBuf | null }
 export type Mesher = (world: World, chunk: Chunk) => MeshData;
 
 // Order: +x, -x, +y(top), -y(bottom), +z, -z. Corners are CCW seen from outside: bl, br, tr, tl.
-const FACES = [
+export const FACES = [
   { d: [1, 0, 0], c: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]], shade: 0.8 },
   { d: [-1, 0, 0], c: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], shade: 0.8 },
   { d: [0, 1, 0], c: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]], shade: 1.0 },

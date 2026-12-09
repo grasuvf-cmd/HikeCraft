@@ -35,6 +35,7 @@ export const BLOCKS: BlockDef[] = [
   log(29, 'birch_log'), log(30, 'spruce_log'), log(31, 'jungle_log'), log(32, 'acacia_log'),
   cube(33, 'terracotta'), cube(34, 'orange_terracotta'), cube(35, 'red_terracotta'), cube(36, 'white_terracotta'), cube(37, 'yellow_terracotta'),
   cube(38, 'andesite'), cube(39, 'diorite'), cube(40, 'granite'),
+  { id: 41, name: 'crafting_table', opaque: true, solid: true, tex: { top: 'crafting_table_top', bottom: 'planks', side: 'crafting_table_side' } },
 ];
 
 export const Id = {
@@ -44,7 +45,7 @@ export const Id = {
   CACTUS: 24, TALL_GRASS: 25, DANDELION: 26, POPPY: 27, DEAD_BUSH: 28,
   BIRCH_LOG: 29, SPRUCE_LOG: 30, JUNGLE_LOG: 31, ACACIA_LOG: 32,
   TERRACOTTA: 33, ORANGE_TERRACOTTA: 34, RED_TERRACOTTA: 35, WHITE_TERRACOTTA: 36, YELLOW_TERRACOTTA: 37,
-  ANDESITE: 38, DIORITE: 39, GRANITE: 40,
+  ANDESITE: 38, DIORITE: 39, GRANITE: 40, CRAFTING_TABLE: 41,
 } as const;
 
 export function blockTextureNames(): string[] {

@@ -13,7 +13,7 @@ import type { DropManager } from './drops';
 import type { GameMode } from '../save/types';
 
 export const REACH = 6;
-export interface InteractCtx { mode: GameMode; inv: Inventory; vitals: Vitals; drops: DropManager; openCrafting(): void }
+export interface InteractCtx { mode: GameMode; inv: Inventory; vitals: Vitals; drops: DropManager; openContainer(kind: 'crafting' | 'chest' | 'furnace', x: number, y: number, z: number): void }
 
 /** Hotbar selection, mining (with progress), placing, eating, dropping and opening the crafting table. */
 export class Interaction {
@@ -73,8 +73,9 @@ export class Interaction {
 
     // ---- right button: crafting table / eat / place ----
     if (input.buttons.has(2)) {
-      if (h && world.getBlock(h.x, h.y, h.z) === Id.CRAFTING_TABLE) {
-        if (this.cooldown <= 0) { this.cooldown = 0.4; c.openCrafting(); }
+      const hb = h ? world.getBlock(h.x, h.y, h.z) : 0;
+      if (h && (hb === Id.CRAFTING_TABLE || hb === Id.CHEST || hb === Id.FURNACE || hb === Id.FURNACE_LIT)) {
+        if (this.cooldown <= 0) { this.cooldown = 0.4; c.openContainer(hb === Id.CRAFTING_TABLE ? 'crafting' : hb === Id.CHEST ? 'chest' : 'furnace', h.x, h.y, h.z); }
       } else if (def?.food && c.mode === 'survival' && c.vitals.hunger < 20) {
         this.eating += dt;
         if (this.eating >= 1.2) { c.inv.decrement(this.selected); c.vitals.eat(def.food.hunger, def.food.sat); this.eating = 0; this.cooldown = 0.3; }
@@ -82,8 +83,11 @@ export class Interaction {
         this.eating = 0;
         if (def?.block !== undefined && h && (h.nx || h.ny || h.nz) && this.cooldown <= 0) {
           const px = h.x + h.nx, py = h.y + h.ny, pz = h.z + h.nz;
-          if (py >= 0 && py < CHUNK_HEIGHT && !BLOCKS[world.getBlock(px, py, pz)].solid && !overlapsBlock(player.body, px, py, pz)) {
-            world.setBlock(px, py, pz, def.block);
+          let placeId: number = def.block;
+          if (placeId === Id.TORCH && !h.ny) placeId = h.nx > 0 ? Id.TORCH_NX : h.nx < 0 ? Id.TORCH_PX : h.nz > 0 ? Id.TORCH_NZ : Id.TORCH_PZ; // wall torch: named by where its support is
+          const solidBody = BLOCKS[placeId].solid && overlapsBlock(player.body, px, py, pz);
+          if (py >= 0 && py < CHUNK_HEIGHT && !BLOCKS[world.getBlock(px, py, pz)].solid && !solidBody && world.supported(placeId, px, py, pz)) {
+            world.setBlock(px, py, pz, placeId);
             if (c.mode === 'survival') c.inv.decrement(this.selected);
             this.cooldown = 0.2;
           }
@@ -92,16 +96,10 @@ export class Interaction {
     } else this.eating = 0;
   }
 
-  /** Removes a block; any plant standing on it pops off too. `onBreak` is called for each removed block. */
+  /** Removes a block. Anything attached to it (plants, torches) pops off through World.onPop. */
   private breakBlock(world: World, x: number, y: number, z: number, onBreak?: (id: number, x: number, y: number, z: number) => void): void {
     const id = world.getBlock(x, y, z);
     world.setBlock(x, y, z, Id.AIR);
     onBreak?.(id, x, y, z);
-    for (let yy = y + 1; yy < CHUNK_HEIGHT; yy++) {
-      const above = world.getBlock(x, yy, z);
-      if (BLOCKS[above].shape !== 'cross') break;
-      world.setBlock(x, yy, z, Id.AIR);
-      onBreak?.(above, x, yy, z);
-    }
   }
 }

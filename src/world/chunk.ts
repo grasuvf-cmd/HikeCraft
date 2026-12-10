@@ -3,6 +3,8 @@ export const CHUNK_HEIGHT = 128;
 
 export class Chunk {
   readonly blocks = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE * CHUNK_HEIGHT);
+  readonly sky = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE * CHUNK_HEIGHT); // sky light 0-15 (recomputed, never saved)
+  readonly blk = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE * CHUNK_HEIGHT); // block light 0-15 (recomputed, never saved)
   readonly biomes = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE); // per column, index x + z*16
   maxY = 0;      // highest y that has ever held a non-air block (meshing upper bound)
   dirty = true;  // needs (re)meshing

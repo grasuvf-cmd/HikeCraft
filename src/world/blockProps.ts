@@ -24,6 +24,12 @@ const P: Record<number, Partial<BlockProps>> = {
   [Id.LEAVES]: { hardness: 0.2, drops: [d(Item.STICK, 1, 2, 0.05), d(Item.APPLE, 1, 1, 0.02)] },
   [Id.CACTUS]: { hardness: 0.4 }, [Id.TALL_GRASS]: { hardness: 0, drops: [] }, [Id.DEAD_BUSH]: { hardness: 0, drops: [d(Item.STICK, 0, 2)] },
   [Id.DANDELION]: { hardness: 0 }, [Id.POPPY]: { hardness: 0 },
+  [Id.TORCH]: { hardness: 0 }, [Id.TORCH_PX]: { hardness: 0, drops: [d(Id.TORCH)] }, [Id.TORCH_NX]: { hardness: 0, drops: [d(Id.TORCH)] },
+  [Id.TORCH_PZ]: { hardness: 0, drops: [d(Id.TORCH)] }, [Id.TORCH_NZ]: { hardness: 0, drops: [d(Id.TORCH)] },
+  [Id.GLASS]: { hardness: 0.3, drops: [] },
+  [Id.FURNACE]: stoneLike(3.5, 0), [Id.FURNACE_LIT]: stoneLike(3.5, 0, [d(Id.FURNACE)]), [Id.CHEST]: { hardness: 2.5, tool: 'axe' },
+  [Id.IRON_BLOCK]: stoneLike(5, 1), [Id.GOLD_BLOCK]: stoneLike(3, 2), [Id.DIAMOND_BLOCK]: stoneLike(5, 2),
+  [Id.COAL_BLOCK]: stoneLike(5, 0), [Id.REDSTONE_BLOCK]: stoneLike(5, 0), [Id.LAPIS_BLOCK]: stoneLike(3, 1),
   [Id.BEDROCK]: { hardness: -1 }, [Id.WATER]: { hardness: -1 }, [Id.LAVA]: { hardness: -1 },
 };
 

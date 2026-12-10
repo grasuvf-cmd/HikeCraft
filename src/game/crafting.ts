@@ -26,6 +26,14 @@ export const RECIPES: Recipe[] = [
   shaped(['PP', 'PP'], { P: '#planks' }, Id.CRAFTING_TABLE),
   shaped(['SS', 'SS'], { S: Id.SAND }, Id.SANDSTONE),
 ];
+RECIPES.push(
+  shaped(['CCC', 'C C', 'CCC'], { C: Id.COBBLESTONE }, Id.FURNACE),
+  shaped(['PPP', 'P P', 'PPP'], { P: '#planks' }, Id.CHEST),
+  shaped(['C', 'S'], { C: Item.COAL, S: Item.STICK }, Id.TORCH, 4),
+);
+for (const [item, block] of [[Item.IRON_INGOT, Id.IRON_BLOCK], [Item.GOLD_INGOT, Id.GOLD_BLOCK], [Item.DIAMOND, Id.DIAMOND_BLOCK], [Item.COAL, Id.COAL_BLOCK], [Item.REDSTONE, Id.REDSTONE_BLOCK], [Item.LAPIS, Id.LAPIS_BLOCK]] as const) {
+  RECIPES.push(shaped(['III', 'III', 'III'], { I: item }, block), shapeless([block], item, 9));
+}
 const HEAD = ['#planks', Id.COBBLESTONE, Item.IRON_INGOT, Item.GOLD_INGOT, Item.DIAMOND];
 TOOL_MATERIALS.forEach((_, mi) => {
   const key = { M: HEAD[mi], S: Item.STICK };

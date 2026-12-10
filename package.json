@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "smoke": "tsx scripts/smoke.ts && tsx scripts/smoke-survival.ts",
+    "smoke": "tsx scripts/smoke.ts && tsx scripts/smoke-survival.ts && tsx scripts/smoke-light.ts",
     "biomes": "tsx scripts/biomes.ts"
   },
   "dependencies": {

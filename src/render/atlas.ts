@@ -114,7 +114,17 @@ const ITEM_PAINTERS: Record<string, Painter> = {
   item_bread: layered([{ pts: blob(8, 9, 6, 3.5), col: [190, 140, 70], amt: 10 }, { pts: rows([[7, 4, 11]]), col: [150, 100, 45] }, { pts: [[6, 8], [9, 8]], col: [230, 190, 120] }]),
 };
 TOOL_MATERIALS.forEach((m, mi) => TOOL_TYPES.forEach((t) => { ITEM_PAINTERS[`item_${m.key}_${t}`] = toolIcon(t, MATERIAL_COLORS[mi]); }));
+const bevel = (base: Tint, edge: number): Painter => (x, y, r) => noisy(base, 5, r, x === 0 || y === 0 || x === 15 || y === 15 ? -edge : x === 1 || y === 1 ? edge / 2 : 0);
 Object.assign(PAINTERS, ITEM_PAINTERS, {
+  torch: (x: number, y: number, r: () => number) => (x === 7 || x === 8) ? (y >= 6 && y <= 7 ? noisy(y === 6 ? [255, 220, 90] : [255, 150, 40], 10, r) : y >= 8 ? noisy([128, 90, 48], 10, r) : CLEAR) : CLEAR,
+  glass: (x: number, y: number, r: () => number): RGBA => (x === 0 || y === 0 || x === 15 || y === 15 ? noisy([205, 230, 238], 8, r) : (x + y === 5 || x + y === 6 || x + y === 11 ? [235, 247, 252, 255] : CLEAR)),
+  furnace_top: (x: number, y: number, r: () => number) => noisy([112, 112, 112], 8, r, x === 0 || y === 0 || x === 15 || y === 15 ? -30 : 0),
+  furnace_front: (x: number, y: number, r: () => number) => ((x >= 4 && x <= 11 && y >= 8 && y <= 13) ? noisy([34, 34, 34], 6, r, y === 8 ? 12 : 0) : (x >= 5 && x <= 10 && y >= 3 && y <= 4) ? noisy([50, 50, 50], 5, r) : noisy([125, 125, 125], 14, r, x === 0 || x === 15 ? -22 : 0)),
+  furnace_front_lit: (x: number, y: number, r: () => number) => ((x >= 4 && x <= 11 && y >= 8 && y <= 13) ? (y >= 11 ? noisy([255, 205, 70], 15, r) : noisy([226, 110, 28], 20, r)) : (x >= 5 && x <= 10 && y >= 3 && y <= 4) ? noisy([50, 50, 50], 5, r) : noisy([125, 125, 125], 14, r, x === 0 || x === 15 ? -22 : 0)),
+  chest_top: (x: number, y: number, r: () => number) => noisy([160, 116, 56], 7, r, x === 0 || y === 0 || x === 15 || y === 15 ? -40 : x === 1 || y === 1 ? -12 : 0),
+  chest_side: (x: number, y: number, r: () => number) => ((x === 7 || x === 8) && y >= 5 && y <= 8) ? noisy([205, 205, 200], 6, r) : noisy([160, 116, 56], 7, r, y === 5 || y === 6 ? -45 : x === 0 || x === 15 || y === 0 || y === 15 ? -35 : 0),
+  iron_block: bevel([222, 222, 222], 28), gold_block: bevel([250, 224, 70], 34), diamond_block: bevel([98, 222, 214], 36),
+  coal_block: bevel([28, 28, 30], 14), redstone_block: bevel([172, 22, 22], 34), lapis_block: bevel([40, 82, 182], 30),
   crafting_table_top: (x: number, y: number, r: () => number) => noisy([150, 112, 62], 6, r, x % 5 === 0 || y % 5 === 0 ? -35 : 0),
   crafting_table_side: (x: number, y: number, r: () => number) => (y < 3 ? noisy([95, 68, 38], 6, r) : noisy([157, 125, 75], 7, r, (x + y) % 6 === 0 ? -30 : y % 4 === 3 ? -18 : 0)),
 });

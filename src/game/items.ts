@@ -34,7 +34,7 @@ TOOL_MATERIALS.forEach((m, mi) => TOOL_TYPES.forEach((t) => {
 export function getItem(id: number): ItemDef | undefined {
   if (id >= 256) return ITEMS.get(id);
   const b = BLOCKS[id];
-  if (!b || id === 0 || b.liquid) return undefined;
+  if (!b || id === 0 || b.liquid || b.hidden) return undefined;
   return { id, name: b.name, icon: b.tex.side, maxStack: 64, block: id };
 }
 export const isValidItem = (id: number): boolean => Number.isInteger(id) && getItem(id) !== undefined;

@@ -7,7 +7,12 @@ export interface BlockDef {
   solid: boolean;      // collides
   liquid?: boolean;    // swimmable, not targetable
   cullSame?: boolean;  // hide faces against the same block (water, lava)
-  shape?: 'cube' | 'cross';
+  shape?: 'cube' | 'cross' | 'torch';
+  emit?: number;          // block light emitted (0-15)
+  lightOpacity?: number;  // light absorbed passing through (default: 15 if opaque, else 0)
+  hidden?: boolean;       // internal variant: not an item, not in the creative picker
+  support?: 'below' | 'px' | 'nx' | 'pz' | 'nz'; // must be attached to a block in this direction or it pops off
+  torch?: { cx: number; cz: number; y0: number }; // where the thin torch box sits inside its cell
   tex: BlockTextures;
 }
 const all = (t: string): BlockTextures => ({ top: t, bottom: t, side: t });
@@ -22,12 +27,12 @@ export const BLOCKS: BlockDef[] = [
   { id: 3, name: 'grass', opaque: true, solid: true, tex: { top: 'grass_top', bottom: 'dirt', side: 'grass_side' } },
   cube(4, 'sand'),
   log(5, 'log'),
-  { id: 6, name: 'leaves', opaque: false, solid: true, tex: all('leaves') },
+  { id: 6, name: 'leaves', opaque: false, solid: true, lightOpacity: 1, tex: all('leaves') },
   cube(7, 'planks'),
   cube(8, 'cobblestone'),
   cube(9, 'bedrock'),
-  { id: 10, name: 'water', opaque: false, solid: false, liquid: true, cullSame: true, tex: all('water') },
-  { id: 11, name: 'lava', opaque: false, solid: false, liquid: true, cullSame: true, tex: all('lava') },
+  { id: 10, name: 'water', opaque: false, solid: false, liquid: true, cullSame: true, lightOpacity: 1, tex: all('water') },
+  { id: 11, name: 'lava', opaque: false, solid: false, liquid: true, cullSame: true, emit: 15, tex: all('lava') },
   cube(12, 'gravel'), cube(13, 'sandstone'), cube(14, 'red_sand'), cube(15, 'snow'), cube(16, 'ice'), cube(17, 'clay'),
   cube(18, 'coal_ore'), cube(19, 'iron_ore'), cube(20, 'gold_ore'), cube(21, 'diamond_ore'), cube(22, 'redstone_ore'), cube(23, 'lapis_ore'),
   { id: 24, name: 'cactus', opaque: true, solid: true, tex: { top: 'cactus_top', bottom: 'cactus_top', side: 'cactus_side' } },
@@ -36,6 +41,16 @@ export const BLOCKS: BlockDef[] = [
   cube(33, 'terracotta'), cube(34, 'orange_terracotta'), cube(35, 'red_terracotta'), cube(36, 'white_terracotta'), cube(37, 'yellow_terracotta'),
   cube(38, 'andesite'), cube(39, 'diorite'), cube(40, 'granite'),
   { id: 41, name: 'crafting_table', opaque: true, solid: true, tex: { top: 'crafting_table_top', bottom: 'planks', side: 'crafting_table_side' } },
+  { id: 42, name: 'torch', opaque: false, solid: false, shape: 'torch', emit: 14, support: 'below', torch: { cx: 0.5, cz: 0.5, y0: 0 }, tex: all('torch') },
+  { id: 43, name: 'torch_px', hidden: true, opaque: false, solid: false, shape: 'torch', emit: 14, support: 'px', torch: { cx: 0.85, cz: 0.5, y0: 0.2 }, tex: all('torch') },
+  { id: 44, name: 'torch_nx', hidden: true, opaque: false, solid: false, shape: 'torch', emit: 14, support: 'nx', torch: { cx: 0.15, cz: 0.5, y0: 0.2 }, tex: all('torch') },
+  { id: 45, name: 'torch_pz', hidden: true, opaque: false, solid: false, shape: 'torch', emit: 14, support: 'pz', torch: { cx: 0.5, cz: 0.85, y0: 0.2 }, tex: all('torch') },
+  { id: 46, name: 'torch_nz', hidden: true, opaque: false, solid: false, shape: 'torch', emit: 14, support: 'nz', torch: { cx: 0.5, cz: 0.15, y0: 0.2 }, tex: all('torch') },
+  { id: 47, name: 'glass', opaque: false, solid: true, cullSame: true, tex: all('glass') },
+  { id: 48, name: 'furnace', opaque: true, solid: true, tex: { top: 'furnace_top', bottom: 'furnace_top', side: 'furnace_front' } },
+  { id: 49, name: 'chest', opaque: true, solid: true, tex: { top: 'chest_top', bottom: 'chest_top', side: 'chest_side' } },
+  cube(50, 'iron_block'), cube(51, 'gold_block'), cube(52, 'diamond_block'), cube(53, 'coal_block'), cube(54, 'redstone_block'), cube(55, 'lapis_block'),
+  { id: 56, name: 'furnace_lit', hidden: true, opaque: true, solid: true, emit: 13, tex: { top: 'furnace_top', bottom: 'furnace_top', side: 'furnace_front_lit' } },
 ];
 
 export const Id = {
@@ -46,6 +61,8 @@ export const Id = {
   BIRCH_LOG: 29, SPRUCE_LOG: 30, JUNGLE_LOG: 31, ACACIA_LOG: 32,
   TERRACOTTA: 33, ORANGE_TERRACOTTA: 34, RED_TERRACOTTA: 35, WHITE_TERRACOTTA: 36, YELLOW_TERRACOTTA: 37,
   ANDESITE: 38, DIORITE: 39, GRANITE: 40, CRAFTING_TABLE: 41,
+  TORCH: 42, TORCH_PX: 43, TORCH_NX: 44, TORCH_PZ: 45, TORCH_NZ: 46, GLASS: 47, FURNACE: 48, CHEST: 49,
+  IRON_BLOCK: 50, GOLD_BLOCK: 51, DIAMOND_BLOCK: 52, COAL_BLOCK: 53, REDSTONE_BLOCK: 54, LAPIS_BLOCK: 55, FURNACE_LIT: 56,
 } as const;
 
 export function blockTextureNames(): string[] {

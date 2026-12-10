@@ -5,6 +5,7 @@ import { Input } from './game/input';
 import { Game, type Shared } from './game/game';
 import { Hotbar } from './ui/hotbar';
 import { Hud } from './ui/hud';
+import { makeFlatMaterial, makeLitMaterial } from './render/materials';
 import { Menu } from './ui/menu';
 import { SaveStore } from './save/storage';
 import { exportWorld, importWorld } from './save/serialize';
@@ -23,8 +24,9 @@ async function main(): Promise<void> {
   const sh: Shared = {
     renderer, atlas, store, mesher: createMesher(atlas.uv), hotbar: new Hotbar(atlas), hud: new Hud(), hooks: { onDeath: () => menu.showDeath() },
     mats: {
-      main: new THREE.MeshBasicMaterial({ map: atlas.texture, vertexColors: true, alphaTest: 0.5 }),
-      water: new THREE.MeshBasicMaterial({ map: atlas.texture, vertexColors: true, transparent: true, opacity: 0.72, depthWrite: false }),
+      main: makeLitMaterial(atlas, { alphaTest: 0.5 }),
+      water: makeLitMaterial(atlas, { transparent: true, opacity: 0.72, depthWrite: false }),
+      flat: makeFlatMaterial(atlas),
     },
     underwater: document.getElementById('underwater')!, hurt: document.getElementById('hurt')!, debug: document.getElementById('debug')!,
     input: new Input(renderer.domElement, (locked) => {

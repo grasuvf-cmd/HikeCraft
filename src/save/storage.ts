@@ -38,7 +38,7 @@ export class SaveStore {
 
   async loadChunks(id: string): Promise<SavedChunk[]> {
     const rows = await req(this.db.transaction('chunks').objectStore('chunks').getAll(IDBKeyRange.bound(`${id}:`, `${id}:\uffff`)));
-    return rows.map((r) => ({ cx: r.cx, cz: r.cz, blocks: r.blocks, biomes: r.biomes, maxY: r.maxY }));
+    return rows.map((r) => ({ cx: r.cx, cz: r.cz, blocks: r.blocks, biomes: r.biomes, maxY: r.maxY, ...(r.meta ? { meta: r.meta } : {}) }));
   }
 
   /** Metadata + chunks in ONE transaction, so a crash can never leave a half-written save. */
@@ -46,7 +46,7 @@ export class SaveStore {
     const tx = this.db.transaction(['worlds', 'chunks'], 'readwrite');
     tx.objectStore('worlds').put(meta);
     const cs = tx.objectStore('chunks');
-    for (const c of chunks) cs.put({ key: ckey(meta.id, c.cx, c.cz), cx: c.cx, cz: c.cz, blocks: c.blocks, biomes: c.biomes, maxY: c.maxY });
+    for (const c of chunks) cs.put({ key: ckey(meta.id, c.cx, c.cz), cx: c.cx, cz: c.cz, blocks: c.blocks, biomes: c.biomes, maxY: c.maxY, meta: c.meta });
     await done(tx);
   }
 

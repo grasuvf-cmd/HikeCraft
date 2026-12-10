@@ -4,8 +4,8 @@ import { isValidItem, maxStack } from '../game/items';
 import { INV_SIZE, type RawStack } from '../game/inventory';
 import { cleanEntities, type RawEntity } from '../game/entities';
 
-/** Bump when the save layout changes and add a migration in normalizeMeta. v2 = survival: mode, inventory, vitals, spawn, drops. v3 = block entities (chests, furnaces). */
-export const FORMAT_VERSION = 3;
+/** Bump when the save layout changes and add a migration in normalizeMeta. v2 = survival: mode, inventory, vitals, spawn, drops. v3 = block entities (chests, furnaces). v4 = per-block metadata in saved chunks (optional `meta`; older chunks simply have none). */
+export const FORMAT_VERSION = 4;
 
 export type GameMode = 'survival' | 'creative';
 export interface PlayerState { x: number; y: number; z: number; yaw: number; pitch: number; flying: boolean }
@@ -18,7 +18,7 @@ export interface WorldMeta {
   blockEntities: RawEntity[];
 }
 /** One edited chunk. `blocks` is RLE-compressed (see codec.ts). Unedited chunks are never stored; they regenerate from the seed. */
-export interface SavedChunk { cx: number; cz: number; blocks: Uint8Array; biomes: Uint8Array; maxY: number }
+export interface SavedChunk { cx: number; cz: number; blocks: Uint8Array; biomes: Uint8Array; maxY: number; meta?: Uint8Array }
 
 export const newId = (): string => 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 

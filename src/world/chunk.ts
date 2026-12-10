@@ -3,6 +3,7 @@ export const CHUNK_HEIGHT = 128;
 
 export class Chunk {
   readonly blocks = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE * CHUNK_HEIGHT);
+  readonly meta = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE * CHUNK_HEIGHT); // per-block state: orientation, open/closed, crop stage... (saved)
   readonly sky = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE * CHUNK_HEIGHT); // sky light 0-15 (recomputed, never saved)
   readonly blk = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE * CHUNK_HEIGHT); // block light 0-15 (recomputed, never saved)
   readonly biomes = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE); // per column, index x + z*16

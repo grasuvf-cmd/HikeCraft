@@ -34,11 +34,22 @@ RECIPES.push(
 for (const [item, block] of [[Item.IRON_INGOT, Id.IRON_BLOCK], [Item.GOLD_INGOT, Id.GOLD_BLOCK], [Item.DIAMOND, Id.DIAMOND_BLOCK], [Item.COAL, Id.COAL_BLOCK], [Item.REDSTONE, Id.REDSTONE_BLOCK], [Item.LAPIS, Id.LAPIS_BLOCK]] as const) {
   RECIPES.push(shaped(['III', 'III', 'III'], { I: item }, block), shapeless([block], item, 9));
 }
+const SLAB_OF: [number, number, number][] = [[Id.PLANKS, Id.PLANKS_SLAB, Id.PLANKS_STAIRS], [Id.COBBLESTONE, Id.COBBLESTONE_SLAB, Id.COBBLESTONE_STAIRS], [Id.STONE, Id.STONE_SLAB, Id.STONE_STAIRS], [Id.SANDSTONE, Id.SANDSTONE_SLAB, Id.SANDSTONE_STAIRS]];
+for (const [base, slab, stairs] of SLAB_OF) {
+  const m = base === Id.PLANKS ? '#planks' : base;
+  RECIPES.push(shaped(['MMM'], { M: m }, slab, 6), shaped(['M  ', 'MM ', 'MMM'], { M: m }, stairs, 4));
+}
+RECIPES.push(
+  shaped(['PSP', 'PSP'], { P: '#planks', S: Item.STICK }, Id.FENCE, 3),
+  shaped(['S S', 'SSS', 'S S'], { S: Item.STICK }, Id.LADDER, 3),
+  shaped(['PP', 'PP', 'PP'], { P: '#planks' }, Item.DOOR, 3),
+  shaped(['WWW'], { W: Item.WHEAT }, Item.BREAD),
+);
 const HEAD = ['#planks', Id.COBBLESTONE, Item.IRON_INGOT, Item.GOLD_INGOT, Item.DIAMOND];
 TOOL_MATERIALS.forEach((_, mi) => {
   const key = { M: HEAD[mi], S: Item.STICK };
   RECIPES.push(shaped(['MMM', ' S ', ' S '], key, toolId('pickaxe', mi)), shaped(['MM', 'MS', ' S'], key, toolId('axe', mi)),
-    shaped(['M', 'S', 'S'], key, toolId('shovel', mi)), shaped(['M', 'M', 'S'], key, toolId('sword', mi)));
+    shaped(['M', 'S', 'S'], key, toolId('shovel', mi)), shaped(['M', 'M', 'S'], key, toolId('sword', mi)), shaped(['MM', ' S', ' S'], key, toolId('hoe', mi)));
 });
 
 export interface CraftMatch { recipe: Recipe; result: Stack }

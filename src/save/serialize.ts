@@ -20,7 +20,7 @@ function fromB64(s: string): Uint8Array {
 export function exportWorld(meta: WorldMeta, chunks: SavedChunk[]): string {
   return JSON.stringify({
     format: 'hikecraft-world', version: FORMAT_VERSION, meta,
-    chunks: chunks.map((c) => ({ cx: c.cx, cz: c.cz, maxY: c.maxY, biomes: toB64(c.biomes), blocks: toB64(c.blocks) })),
+    chunks: chunks.map((c) => ({ cx: c.cx, cz: c.cz, maxY: c.maxY, biomes: toB64(c.biomes), blocks: toB64(c.blocks), ...(c.meta ? { meta: toB64(c.meta) } : {}) })),
   });
 }
 
@@ -33,7 +33,9 @@ export function importWorld(text: string): { meta: WorldMeta; chunks: SavedChunk
     if (!Number.isInteger(c?.cx) || !Number.isInteger(c?.cz) || typeof c.blocks !== 'string' || typeof c.biomes !== 'string') throw new Error('The world file is corrupted.');
     const blocks = fromB64(c.blocks), biomes = fromB64(c.biomes);
     if (biomes.length !== CHUNK_SIZE * CHUNK_SIZE || rleDecode(blocks, BLOCK_BYTES) === null) throw new Error('The world file is corrupted.');
-    return { cx: c.cx, cz: c.cz, blocks, biomes, maxY: Math.max(0, Math.min(CHUNK_HEIGHT - 1, Math.floor(Number(c.maxY) || 0))) };
+    let meta: Uint8Array | undefined;
+    if (typeof c.meta === 'string') { meta = fromB64(c.meta); if (rleDecode(meta, BLOCK_BYTES) === null) throw new Error('The world file is corrupted.'); }
+    return { cx: c.cx, cz: c.cz, blocks, biomes, ...(meta ? { meta } : {}), maxY: Math.max(0, Math.min(CHUNK_HEIGHT - 1, Math.floor(Number(c.maxY) || 0))) };
   });
   return { meta, chunks };
 }

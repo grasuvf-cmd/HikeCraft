@@ -96,6 +96,7 @@ const HEADS: Record<ToolType, { pts: Pts; handle: Pts }> = {
   pickaxe: { handle: diag(3, 13, 9), pts: [[7, 3], [8, 2], [9, 2], [10, 2], [11, 3], [12, 4], [13, 5], [13, 6], [14, 7], [8, 3], [9, 3], [10, 3], [11, 4], [12, 5]] },
   axe: { handle: diag(3, 13, 9), pts: [[9, 2], [10, 2], [11, 2], [8, 3], [9, 3], [10, 3], [11, 3], [12, 3], [9, 4], [10, 4], [11, 4], [12, 4], [10, 5], [11, 5]] },
   shovel: { handle: diag(2, 14, 10), pts: [[11, 2], [12, 2], [10, 3], [11, 3], [12, 3], [13, 3], [10, 4], [11, 4], [12, 4], [13, 4], [11, 5], [12, 5]] },
+  hoe: { handle: diag(3, 13, 9), pts: [[8, 2], [9, 2], [10, 2], [11, 2], [12, 2], [8, 3], [12, 3]] },
   sword: { handle: [[3, 13], [4, 12]], pts: [...diag(5, 11, 9), ...diag(6, 11, 9), [3, 10], [4, 11], [5, 12], [6, 13]] },
 };
 const toolIcon = (type: ToolType, head: Tint): Painter => layered([{ pts: HEADS[type].handle, col: HANDLE }, { pts: HEADS[type].pts, col: head, amt: 10 }]);
@@ -113,7 +114,14 @@ const ITEM_PAINTERS: Record<string, Painter> = {
   item_apple: layered([{ pts: blob(8, 9, 5, 5), col: [200, 30, 30], amt: 14 }, { pts: [[6, 7], [7, 7]], col: [250, 150, 140] }, { pts: [[8, 3], [8, 4], [8, 5]], col: HANDLE }, { pts: [[9, 3], [10, 3], [10, 4]], col: [60, 150, 50] }]),
   item_bread: layered([{ pts: blob(8, 9, 6, 3.5), col: [190, 140, 70], amt: 10 }, { pts: rows([[7, 4, 11]]), col: [150, 100, 45] }, { pts: [[6, 8], [9, 8]], col: [230, 190, 120] }]),
 };
-TOOL_MATERIALS.forEach((m, mi) => TOOL_TYPES.forEach((t) => { ITEM_PAINTERS[`item_${m.key}_${t}`] = toolIcon(t, MATERIAL_COLORS[mi]); }));
+TOOL_MATERIALS.forEach((m, mi) => { for (const t of [...TOOL_TYPES, 'hoe' as ToolType]) ITEM_PAINTERS[`item_${m.key}_${t}`] = toolIcon(t, MATERIAL_COLORS[mi]); });
+const wheatStage = (stage: number): Painter => (x, y, r) => {
+  if (![1, 4, 7, 10, 13].includes(x) && ![2, 5, 8, 11, 14].includes(x)) return CLEAR;
+  const h = 3 + stage * 1.7 + (cellHash(x, 5) * 2 - 1);
+  if (y < 16 - h) return CLEAR;
+  const t = stage / 7;
+  return noisy([Math.round(70 + t * 150), Math.round(150 - t * 15), Math.round(40 - t * 10)] as Tint, 14, r);
+};
 const bevel = (base: Tint, edge: number): Painter => (x, y, r) => noisy(base, 5, r, x === 0 || y === 0 || x === 15 || y === 15 ? -edge : x === 1 || y === 1 ? edge / 2 : 0);
 Object.assign(PAINTERS, ITEM_PAINTERS, {
   torch: (x: number, y: number, r: () => number) => (x === 7 || x === 8) ? (y >= 6 && y <= 7 ? noisy(y === 6 ? [255, 220, 90] : [255, 150, 40], 10, r) : y >= 8 ? noisy([128, 90, 48], 10, r) : CLEAR) : CLEAR,
@@ -123,11 +131,22 @@ Object.assign(PAINTERS, ITEM_PAINTERS, {
   furnace_front_lit: (x: number, y: number, r: () => number) => ((x >= 4 && x <= 11 && y >= 8 && y <= 13) ? (y >= 11 ? noisy([255, 205, 70], 15, r) : noisy([226, 110, 28], 20, r)) : (x >= 5 && x <= 10 && y >= 3 && y <= 4) ? noisy([50, 50, 50], 5, r) : noisy([125, 125, 125], 14, r, x === 0 || x === 15 ? -22 : 0)),
   chest_top: (x: number, y: number, r: () => number) => noisy([160, 116, 56], 7, r, x === 0 || y === 0 || x === 15 || y === 15 ? -40 : x === 1 || y === 1 ? -12 : 0),
   chest_side: (x: number, y: number, r: () => number) => ((x === 7 || x === 8) && y >= 5 && y <= 8) ? noisy([205, 205, 200], 6, r) : noisy([160, 116, 56], 7, r, y === 5 || y === 6 ? -45 : x === 0 || x === 15 || y === 0 || y === 15 ? -35 : 0),
+  ladder: (x: number, y: number, r: () => number) => ([2, 3, 12, 13].includes(x) || (y % 4 === 1 && x >= 4 && x <= 11) ? noisy([128, 90, 48], 9, r) : CLEAR),
+  door_lower: (x: number, y: number, r: () => number) => (x === 0 || x === 15 || y === 0 || y === 15 ? noisy([105, 75, 38], 6, r) : x === 12 && (y === 8 || y === 9) ? noisy([190, 190, 185], 5, r) : (x >= 3 && x <= 12 && y >= 3 && y <= 12 && (x === 3 || x === 12 || y === 3 || y === 12)) ? noisy([128, 92, 48], 6, r) : noisy([158, 118, 62], 7, r)),
+  door_upper: (x: number, y: number, r: () => number) => (x === 0 || x === 15 || y === 0 || y === 15 ? noisy([105, 75, 38], 6, r) : x >= 4 && x <= 11 && y >= 3 && y <= 8 ? noisy([150, 190, 210], 8, r, (x === 7 || y === 5) ? -50 : 0) : noisy([158, 118, 62], 7, r)),
+  farmland_top: (x: number, y: number, r: () => number) => noisy([100, 66, 40], 7, r, y % 4 === 0 ? -22 : 0),
+  farmland_wet_top: (x: number, y: number, r: () => number) => noisy([62, 40, 26], 6, r, y % 4 === 0 ? -16 : 0),
+  sapling: (x: number, y: number, r: () => number) => ((x === 7 || x === 8) && y >= 9 ? noisy([110, 80, 44], 8, r) : (x >= 4 && x <= 11 && y >= 3 && y <= 9 && (x - 7.5) ** 2 + (y - 6) ** 2 < 13) ? noisy([54, 140, 44], 18, r) : CLEAR),
+  item_wooden_door: (x: number, y: number, r: () => number) => (x >= 4 && x <= 11 && y >= 1 && y <= 14 ? (x === 10 && y === 8 ? noisy([200, 200, 195], 5, r) : noisy([150, 108, 56], 8, r, x === 4 || x === 11 || y === 1 || y === 14 ? -30 : 0)) : CLEAR),
+  item_wheat_seeds: (x: number, y: number, r: () => number) => (cellHash(x >> 1, y >> 1) < 0.22 && x > 2 && x < 13 && y > 5 && y < 14 ? noisy([90, 140, 50], 14, r) : CLEAR),
+  item_wheat: (x: number, y: number, r: () => number) => ([5, 8, 11].some((c) => Math.abs(x - c - (14 - y) * 0.15) < 0.9) && y >= 2 ? noisy(y < 7 ? [214, 180, 70] : [150, 125, 55], 14, r) : CLEAR),
   iron_block: bevel([222, 222, 222], 28), gold_block: bevel([250, 224, 70], 34), diamond_block: bevel([98, 222, 214], 36),
   coal_block: bevel([28, 28, 30], 14), redstone_block: bevel([172, 22, 22], 34), lapis_block: bevel([40, 82, 182], 30),
   crafting_table_top: (x: number, y: number, r: () => number) => noisy([150, 112, 62], 6, r, x % 5 === 0 || y % 5 === 0 ? -35 : 0),
   crafting_table_side: (x: number, y: number, r: () => number) => (y < 3 ? noisy([95, 68, 38], 6, r) : noisy([157, 125, 75], 7, r, (x + y) % 6 === 0 ? -30 : y % 4 === 3 ? -18 : 0)),
 });
+
+for (let i = 0; i < 8; i++) PAINTERS[`wheat_${i}`] = wheatStage(i);
 
 export interface Atlas { texture: THREE.CanvasTexture; uv: (name: string) => UVRect; canvas: HTMLCanvasElement }
 

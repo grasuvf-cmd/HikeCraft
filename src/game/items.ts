@@ -1,15 +1,16 @@
 // Item registry. Ids < 256 are BLOCK items (id == block id). Ids >= 256 are non-block items. Ids are STABLE: only append.
 import { BLOCKS } from '../world/blocks';
 
-export type ToolType = 'pickaxe' | 'axe' | 'shovel' | 'sword';
+export type ToolType = 'pickaxe' | 'axe' | 'shovel' | 'sword' | 'hoe';
 export interface ToolDef { type: ToolType; tier: number; speed: number; durability: number; damage: number }
 export interface FoodDef { hunger: number; sat: number }
 export interface ItemDef { id: number; name: string; icon: string; maxStack: number; block?: number; tool?: ToolDef; food?: FoodDef }
 
-export const Item = { STICK: 256, COAL: 257, IRON_INGOT: 258, GOLD_INGOT: 259, DIAMOND: 260, REDSTONE: 261, LAPIS: 262, APPLE: 263, BREAD: 264 } as const;
+export const Item = { STICK: 256, COAL: 257, IRON_INGOT: 258, GOLD_INGOT: 259, DIAMOND: 260, REDSTONE: 261, LAPIS: 262, APPLE: 263, BREAD: 264, DOOR: 300, SEEDS: 301, WHEAT: 302 } as const;
 
 export const TOOL_BASE = 270;
-export const TOOL_TYPES: ToolType[] = ['pickaxe', 'axe', 'shovel', 'sword'];
+export const TOOL_TYPES: ToolType[] = ['pickaxe', 'axe', 'shovel', 'sword']; // order defines ids 270-289
+export const HOE_BASE = 290; // hoes: 290-294 (separate range so earlier tool ids never change)
 // tier: minimum "harvest level" (wood 0, stone 1, iron 2, diamond 3; gold harvests like wood but mines fastest)
 export const TOOL_MATERIALS = [
   { key: 'wooden', tier: 0, speed: 2, durability: 59, bonus: 0 },
@@ -18,8 +19,8 @@ export const TOOL_MATERIALS = [
   { key: 'golden', tier: 0, speed: 12, durability: 32, bonus: 0 },
   { key: 'diamond', tier: 3, speed: 8, durability: 1561, bonus: 3 },
 ] as const;
-const BASE_DAMAGE: Record<ToolType, number> = { pickaxe: 2, axe: 3, shovel: 1.5, sword: 4 };
-export const toolId = (type: ToolType, material: number): number => TOOL_BASE + material * 4 + TOOL_TYPES.indexOf(type);
+const BASE_DAMAGE: Record<ToolType, number> = { pickaxe: 2, axe: 3, shovel: 1.5, sword: 4, hoe: 1 };
+export const toolId = (type: ToolType, material: number): number => (type === 'hoe' ? HOE_BASE + material : TOOL_BASE + material * 4 + TOOL_TYPES.indexOf(type));
 
 const ITEMS = new Map<number, ItemDef>();
 const plain = (id: number, name: string, extra: Partial<ItemDef> = {}) => ITEMS.set(id, { id, name, icon: 'item_' + name, maxStack: 64, ...extra });
@@ -30,6 +31,12 @@ TOOL_MATERIALS.forEach((m, mi) => TOOL_TYPES.forEach((t) => {
   const id = toolId(t, mi), name = `${m.key}_${t}`;
   ITEMS.set(id, { id, name, icon: 'item_' + name, maxStack: 1, tool: { type: t, tier: m.tier, speed: m.speed, durability: m.durability, damage: BASE_DAMAGE[t] + m.bonus - (t === 'shovel' ? 0.5 : 0) } });
 }));
+
+TOOL_MATERIALS.forEach((m, mi) => {
+  const id = HOE_BASE + mi;
+  ITEMS.set(id, { id, name: `${m.key}_hoe`, icon: `item_${m.key}_hoe`, maxStack: 1, tool: { type: 'hoe', tier: m.tier, speed: m.speed, durability: m.durability, damage: 1 } });
+});
+plain(Item.DOOR, 'wooden_door'); plain(Item.SEEDS, 'wheat_seeds'); plain(Item.WHEAT, 'wheat');
 
 export function getItem(id: number): ItemDef | undefined {
   if (id >= 256) return ITEMS.get(id);

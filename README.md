@@ -9,4 +9,5 @@ npm run smoke    # headless world/mesher tests
 npm run build
 ```
 
-Progress and architecture notes: [docs/HANDOFF.md](docs/HANDOFF.md)
+Progress and architecture notes: [docs/HANDOFF.md](docs/HANDOFF.md)\
+How to run, test and continue the project with any tool or account: [docs/CONTINUING.md](docs/CONTINUING.md)

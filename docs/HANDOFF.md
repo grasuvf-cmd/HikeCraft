@@ -1,5 +1,7 @@
 # HANDOFF
 
+> **Branch status:** `main` = Session 6 (finished, fully tested). Session 7 is IN PROGRESS on branch `session-7-wip` (logic layer done and tested; rendering/interaction wiring left). **Check out `session-7-wip` and read its `docs/HANDOFF.md` for the exact checklist.** `docs/CONTINUING.md` explains how to run, test and continue with any tool or account.
+
 Stack: TypeScript + Vite + Three.js. Desktop only, offline, singleplayer. Original procedural assets only. Not for publishing.
 Commands: `npm install`, `npm run dev`, `npm run smoke` (headless tests), `npm run build`.
 

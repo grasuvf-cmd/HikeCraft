@@ -14,6 +14,8 @@ import { Inventory, stackOf, type Stack } from './inventory';
 import { Vitals } from './vitals';
 import { DropManager } from './drops';
 import { rollDrops } from '../world/blockProps';
+import { TickState, runRandomTicks } from '../world/ticks';
+import { blockBoxes, boundsOf } from '../world/shapes';
 import { entityKey } from '../world/blockEntity';
 import { restoreEntities, serializeEntities, tickBlockEntities } from './entities';
 import { Hotbar } from '../ui/hotbar';
@@ -51,6 +53,7 @@ export class Game {
   private outline: THREE.LineSegments;
   private crack: THREE.Mesh;
   private spawn: { x: number; y: number; z: number };
+  private tickState = new TickState();
   private sinceSave = 0; private sinceGc = 0; private saving = false; private saveFailed = false;
   private fpsAcc = 0; private frames = 0; private fps = 0;
   private hurtSeen = 0; private hurtAlpha = 0;
@@ -77,7 +80,7 @@ export class Game {
     this.interaction.selected = meta.selected;
     this.drops = new DropManager(this.scene, this.world, sh.atlas, sh.mats.flat);
     this.drops.restore(meta.drops);
-    this.world.onPop = (id, x, y, z) => { if (this.mode === 'survival') for (const d of rollDrops(id, null)) this.drops.spawn(x + 0.5, y + 0.4, z + 0.5, { id: d.id, n: d.n, dmg: 0 }); };
+    this.world.onPop = (id, x, y, z, meta) => { if (this.mode === 'survival') for (const d of rollDrops(id, null, Math.random, meta)) this.drops.spawn(x + 0.5, y + 0.4, z + 0.5, { id: d.id, n: d.n, dmg: 0 }); };
     this.world.onEntityRemoved = (e, x, y, z) => { if (this.mode === 'survival') for (const s of e.slots) if (s) this.drops.spawn(x + 0.5, y + 0.6, z + 0.5, s); };
     this.screen = new InventoryScreen(sh.atlas, this.inv, {
       mode: () => this.mode,
@@ -146,12 +149,13 @@ export class Game {
         const id = (dy: number) => this.world.getBlock(Math.floor(b.x), Math.floor(b.y + dy), Math.floor(b.z));
         const cactus = [[0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]].some(([ox, oz]) => [0.3, 1.2].some((dy) => this.world.getBlock(Math.floor(b.x + ox), Math.floor(b.y + dy), Math.floor(b.z + oz)) === Id.CACTUS));
         this.vitals.update(dt, {
-          onGround: b.onGround, y: b.y, flying: p.flying, inLiquid: !!BLOCKS[id(0.4)].liquid, headInWater: id(1.62) === Id.WATER,
+          onGround: b.onGround, y: b.y, flying: p.flying, inLiquid: !!BLOCKS[id(0.4)].liquid || p.onLadder, headInWater: id(1.62) === Id.WATER,
           inLava: id(0.1) === Id.LAVA || id(0.9) === Id.LAVA, touchingCactus: cactus, sprinting: p.sprinting, moved: p.moved, jumped: p.jumped,
         });
         if (this.vitals.dead) this.die();
       }
       this.drops.update(dt, b.x, b.y, b.z, this.inv);
+      runRandomTicks(this.world, this.tickState, dt, Math.floor(b.x / CHUNK_SIZE), Math.floor(b.z / CHUNK_SIZE));
     }
     if (playing || this.ui === 'chest' || this.ui === 'furnace') tickBlockEntities(this.world, dt);
     if (this.ui === 'chest' || this.ui === 'furnace') this.screen.tick();
@@ -167,7 +171,12 @@ export class Game {
     this.camera.rotation.set(this.player.pitch, this.player.yaw, 0);
     const h = this.interaction.hit;
     this.outline.visible = !!h && playing;
-    if (h) this.outline.position.set(h.x + 0.5, h.y + 0.5, h.z + 0.5);
+    if (h) { // outline hugs the real shape (slabs, stairs, fences...)
+      const boxes = blockBoxes(this.world, this.world.getBlock(h.x, h.y, h.z), this.world.getMeta(h.x, h.y, h.z), h.x, h.y, h.z);
+      const bb = boxes && boxes.length ? boundsOf(boxes) : [0, 0, 0, 1, 1, 1];
+      this.outline.scale.set(bb[3] - bb[0], bb[4] - bb[1], bb[5] - bb[2]);
+      this.outline.position.set(h.x + (bb[0] + bb[3]) / 2, h.y + (bb[1] + bb[4]) / 2, h.z + (bb[2] + bb[5]) / 2);
+    }
     const m = this.interaction.mining;
     this.crack.visible = !!m && m.progress > 0.02;
     if (m) { this.crack.position.set(m.x + 0.5, m.y + 0.5, m.z + 0.5); (this.crack.material as THREE.MeshBasicMaterial).opacity = Math.min(0.75, m.progress * 0.8); }

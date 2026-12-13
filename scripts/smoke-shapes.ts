@@ -15,6 +15,7 @@ import { SaveStore } from '../src/save/storage';
 import { exportWorld, importWorld } from '../src/save/serialize';
 import { FORMAT_VERSION, newWorldMeta, normalizeMeta } from '../src/save/types';
 import { rleDecode } from '../src/save/codec';
+import { createMesher } from '../src/render/mesher';
 
 let failed = 0;
 const check = (name: string, ok: boolean, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); if (!ok) failed++; };
@@ -206,6 +207,32 @@ check('recipes: hoe (any material), bread from 3 wheat', matchGrid(g(3, { 0: Ite
 check('tall grass drops seeds, leaves drop saplings (sometimes)', (() => { let seeds = 0, sap = 0; for (let i = 0; i < 4000; i++) { for (const d of rollDrops(Id.TALL_GRASS, null)) if (d.id === Item.SEEDS) seeds++; for (const d of rollDrops(Id.LEAVES, null)) if (d.id === Id.SAPLING) sap++; } return seeds > 300 && seeds < 700 && sap > 100 && sap < 300; })());
 check('door: only the lower half drops the door item', rollDrops(Id.DOOR_LOWER, null)[0].id === Item.DOOR && rollDrops(Id.DOOR_UPPER, null).length === 0);
 check('farmland drops dirt; slabs and stairs drop themselves', rollDrops(Id.FARMLAND, null)[0].id === Id.DIRT && rollDrops(Id.PLANKS_STAIRS, null)[0].id === Id.PLANKS_STAIRS);
+
+// ---- mesher draws the real shapes ----
+{
+  const mesh = createMesher(() => [0, 0, 1, 1]);
+  const faces = (w: World, c = w.getChunk(0, 0)) => (mesh(w, c).main?.indices.length ?? 0) / 6;
+  const air = () => { const w = new World(1); const c = new Chunk(0, 0); w.chunks.set(World.key(0, 0), c); w.light.initChunk(c); return { w, c }; };
+  let t = air(); t.w.setBlock(8, 20, 8, Id.STONE_STAIRS, 0);
+  check('a lone stair = 2 boxes x 6 faces', faces(t.w) === 12);
+  t = air(); t.w.setBlock(8, 20, 8, Id.STONE_SLAB, 0);
+  check('a lone slab = 6 faces', faces(t.w) === 6);
+  t = air(); t.w.setBlock(8, 19, 8, Id.STONE); t.w.setBlock(8, 20, 8, Id.STONE_SLAB, 0);
+  check('a slab on stone hides its bottom face (5 faces) while the stone keeps all 6 (a slab is not opaque)', faces(t.w) === 5 + 6);
+  t = air(); t.w.setBlock(8, 20, 8, Id.STONE_SLAB, 0);
+  const m = mesh(t.w, t.c).main!, ys = Array.from({ length: m.positions.length / 3 }, (_, i) => m.positions[i * 3 + 1]);
+  check('slab geometry is half a block high', Math.max(...ys) === 20.5 && Math.min(...ys) === 20);
+  const vs: number[] = []; for (let i = 0; i < m.uvs.length / 2; i++) { const v = m.uvs[i * 2 + 1]; if (m.colors[i * 3 + 2] !== 1 && m.colors[i * 3 + 2] !== 0.5) vs.push(v); }
+  check('textures are SLICED to the box: a slab side uses only half of the texture height', vs.length > 0 && Math.max(...vs) <= 0.5 + 1e-9);
+  t = air(); t.w.setBlock(8, 20, 8, Id.FENCE);
+  const f1 = faces(t.w); t.w.setBlock(9, 20, 8, Id.FENCE);
+  check('fences grow arms toward neighbouring fences', f1 === 6 && faces(t.w) > f1 * 2);
+  t = air(); t.w.setBlock(8, 19, 8, Id.FARMLAND_WET); t.w.setBlock(8, 20, 8, Id.WHEAT, 7);
+  check('wheat renders (a crop cross) on farmland', faces(t.w) >= 4);
+  t = air(); t.w.setBlock(8, 19, 8, Id.STONE); t.w.setBlock(8, 20, 8, Id.DOOR_LOWER, 0); t.w.setBlock(8, 21, 8, Id.DOOR_UPPER, 0);
+  const d0 = mesh(t.w, t.c).main!, xs = Array.from({ length: d0.positions.length / 3 }, (_, i) => d0.positions[i * 3]);
+  check('a closed door is a thin panel', Math.max(...xs.filter((x) => x > 8 && x < 9)) <= 9 && (() => { const mx = Math.max(...xs), mn = Math.min(...xs.filter((x, i) => d0.positions[i * 3 + 1] >= 20)); return mx - mn >= 0.99; })());
+}
 
 console.log(failed ? `\n${failed} FAILED` : '\nall shape/tick tests passed');
 process.exit(failed ? 1 : 0);

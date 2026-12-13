@@ -16,7 +16,7 @@ export class Player {
   pitch = 0;
   flying = false;
   // per-frame facts for survival logic
-  jumped = false; sprinting = false; moved = 0;
+  jumped = false; sprinting = false; moved = 0; onLadder = false;
 
   constructor(x: number, y: number, z: number) {
     this.body = { x, y, z, vx: 0, vy: 0, vz: 0, onGround: false };
@@ -50,6 +50,8 @@ export class Player {
 
   update(dt: number, input: Input, world: World, opts: { canFly: boolean; canSprint: boolean } = { canFly: true, canSprint: true }): void {
     this.jumped = false;
+    const ladderAt = (dy: number) => BLOCKS[world.getBlock(Math.floor(this.body.x), Math.floor(this.body.y + dy), Math.floor(this.body.z))].boxKind === 'ladder';
+    this.onLadder = !this.flying && (ladderAt(0.3) || ladderAt(1.2));
     this.yaw -= input.mdx * SENSITIVITY;
     this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch - input.mdy * SENSITIVITY));
     if (input.pressed.has('KeyF') && opts.canFly) this.flying = !this.flying;
@@ -72,6 +74,10 @@ export class Player {
       const speed = sprint ? 20 : 10;
       b.vx = mx * speed; b.vz = mz * speed;
       b.vy = ((k.has('Space') ? 1 : 0) - (k.has('KeyC') ? 1 : 0)) * speed;
+    } else if (this.onLadder) { // climb: Space/W up, C/S down, otherwise hold on
+      const speed = 2.4, a = 30 * dt;
+      b.vx = approach(b.vx, mx * speed, a); b.vz = approach(b.vz, mz * speed, a);
+      b.vy = k.has('Space') || k.has('KeyW') ? 3.2 : k.has('KeyC') || k.has('KeyS') ? -3.2 : 0;
     } else if (BLOCKS[world.getBlock(Math.floor(b.x), Math.floor(b.y + 0.4), Math.floor(b.z))].liquid) {
       const speed = sprint ? 3.6 : 2.6, a = 20 * dt;
       b.vx = approach(b.vx, mx * speed, a);

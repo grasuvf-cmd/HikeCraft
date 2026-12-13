@@ -6,6 +6,7 @@ import { BLOCKS, Id } from '../world/blocks';
 import { BIOMES, TINT_COUNT, texFor } from '../world/biomes';
 import { CHUNK_SIZE as S, CHUNK_HEIGHT as H, type Chunk } from '../world/chunk';
 import type { World } from '../world/world';
+import { blockBoxes } from '../world/shapes';
 
 export type UVRect = [number, number, number, number]; // u0, v0, u1, v1
 export type UVLookup = (texture: string) => UVRect;
@@ -33,13 +34,13 @@ interface Buf { pos: number[]; uvs: number[]; col: number[]; idx: number[]; v: n
 const newBuf = (): Buf => ({ pos: [], uvs: [], col: [], idx: [], v: 0 });
 const finish = (b: Buf): MeshBuf | null => b.idx.length === 0 ? null : { positions: new Float32Array(b.pos), uvs: new Float32Array(b.uvs), colors: new Float32Array(b.col), indices: new Uint32Array(b.idx) };
 
-function quad(b: Buf, corners: number[][], ox: number, oy: number, oz: number, rect: UVRect, cols: number[], reverse = false, diag13 = false): void {
+function quad(b: Buf, corners: number[][], ox: number, oy: number, oz: number, rect: UVRect, cols: number[], reverse = false, diag13 = false, uvs?: number[]): void {
   const [u0, v0, u1, v1] = rect;
   const us = [u0, u1, u1, u0], vs = [v0, v0, v1, v1];
   for (let i = 0; i < 4; i++) {
     const c = corners[i];
     b.pos.push(ox + c[0], oy + c[1], oz + c[2]);
-    b.uvs.push(us[i], vs[i]);
+    if (uvs) b.uvs.push(uvs[i * 2], uvs[i * 2 + 1]); else b.uvs.push(us[i], vs[i]);
     b.col.push(cols[i * 3], cols[i * 3 + 1], cols[i * 3 + 2]);
   }
   const v = b.v;
@@ -48,6 +49,11 @@ function quad(b: Buf, corners: number[][], ox: number, oy: number, oz: number, r
   else b.idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
   b.v += 4;
 }
+/** For each face: which cell axes the texture's u and v run along, and whether they run backwards (used to slice textures across partial boxes). */
+const FACE_UV = FACES.map((f) => {
+  const c = f.c, ua = [0, 1, 2].find((a) => c[0][a] !== c[1][a])!, va = [0, 1, 2].find((a) => c[0][a] !== c[3][a])!;
+  return { ua, uInv: c[1][ua] < c[0][ua], va, vInv: c[3][va] < c[0][va] };
+});
 const flatCols = (sky: number, blk: number, shade: number): number[] => [sky, blk, shade, sky, blk, shade, sky, blk, shade, sky, blk, shade];
 
 export function createMesher(uv: UVLookup): Mesher {
@@ -57,6 +63,8 @@ export function createMesher(uv: UVLookup): Mesher {
       const side = uv(texFor(b.tex.side, t)), top = uv(texFor(b.tex.top, t)), bottom = uv(texFor(b.tex.bottom, t));
       return [side, side, top, bottom, side, side];
     }));
+
+  const stageUV: (UVRect[] | null)[] = BLOCKS.map((b) => (b.stages ? Array.from({ length: b.stages }, (_, i) => uv(`${b.tex.side}_${i}`)) : null));
 
   return (world, chunk) => {
     const main = newBuf(), water = newBuf();
@@ -107,10 +115,34 @@ export function createMesher(uv: UVLookup): Mesher {
           const tint = BIOMES[chunk.biomes[x + z * S]].tint;
           const wx = bx + x, wz = bz + z;
 
+          if (def.shape === 'boxes') { // stairs, slabs, fences, doors, ladders, farmland: draw the real boxes, slicing the texture to fit
+            const meta = chunk.meta[x + z * S + y * S * S];
+            const boxes = blockBoxes(world, id, meta, wx, y, wz);
+            if (boxes) {
+              const emitB = def.emit ?? 0;
+              for (const bx0 of boxes) {
+                for (let f = 0; f < 6; f++) {
+                  const fd = FACES[f].d, axis = fd[0] !== 0 ? 0 : fd[1] !== 0 ? 1 : 2, sg = fd[axis];
+                  const plane = sg > 0 ? bx0[3 + axis] : bx0[axis];
+                  const boundary = sg > 0 ? plane >= 1 - 1e-9 : plane <= 1e-9;
+                  const L = boundary ? samp(x + fd[0], y + fd[1], z + fd[2]) : samp(x, y, z);
+                  if (boundary && L >> 8) continue; // flush against a solid block: hidden
+                  const corners = FACES[f].c.map((c) => [bx0[0] + c[0] * (bx0[3] - bx0[0]), bx0[1] + c[1] * (bx0[4] - bx0[1]), bx0[2] + c[2] * (bx0[5] - bx0[2])]);
+                  const [r0, r1, r2, r3] = faceUV[id][tint][f], fu = FACE_UV[f], uvs: number[] = [];
+                  for (const p of corners) {
+                    const u = fu.uInv ? 1 - p[fu.ua] : p[fu.ua], v = fu.vInv ? 1 - p[fu.va] : p[fu.va];
+                    uvs.push(r0 + u * (r2 - r0), r1 + v * (r3 - r1));
+                  }
+                  quad(main, corners, wx, y, wz, [r0, r1, r2, r3], flatCols(((L >> 4) & 15) / 15, Math.max((L & 15) / 15, emitB / 15), FACES[f].shade), false, false, uvs);
+                }
+              }
+            }
+            continue;
+          }
           if (def.shape === 'cross' || def.shape === 'torch') {
             const own = samp(x, y, z), sky = ((own >> 4) & 15) / 15, blk = (own & 15) / 15;
             if (def.shape === 'cross') {
-              const rect = faceUV[id][tint][0], cols = flatCols(sky, blk, 0.95);
+              const st = stageUV[id], rect = st ? st[Math.min(chunk.meta[x + z * S + y * S * S], st.length - 1)] : faceUV[id][tint][0], cols = flatCols(sky, blk, 0.95);
               for (const q of CROSS) { quad(main, q, wx, y, wz, rect, cols); quad(main, q, wx, y, wz, rect, cols, true); }
             } else {
               const t = def.torch!, hw = 0.0625, h = 0.625;

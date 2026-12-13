@@ -3,7 +3,9 @@ import { overlapsBlock } from './physics';
 import { BLOCKS, Id } from '../world/blocks';
 import { breakTime, rollDrops } from '../world/blockProps';
 import { CHUNK_HEIGHT } from '../world/chunk';
-import { getItem } from './items';
+import { getItem, Item, type ItemDef } from './items';
+import { FULL_BLOCK_OF_SLAB } from '../world/shapes';
+import type { Stack } from './inventory';
 import type { Input } from './input';
 import type { Player } from './player';
 import type { World } from '../world/world';
@@ -56,8 +58,8 @@ export class Interaction {
           if (!this.mining || this.mining.x !== h.x || this.mining.y !== h.y || this.mining.z !== h.z) this.mining = { x: h.x, y: h.y, z: h.z, progress: 0 };
           this.mining.progress += t === 0 ? 1 : dt / t;
           if (this.mining.progress >= 1 && this.cooldown <= 0) {
-            this.breakBlock(world, h.x, h.y, h.z, (bid, bx, by, bz) => {
-              for (const d of rollDrops(bid, bid === id ? tool : null)) c.drops.spawn(bx + 0.5, by + 0.4, bz + 0.5, { id: d.id, n: d.n, dmg: 0 });
+            this.breakBlock(world, h.x, h.y, h.z, (bid, bx, by, bz, bm) => {
+              for (const d of rollDrops(bid, bid === id ? tool : null, Math.random, bm)) c.drops.spawn(bx + 0.5, by + 0.4, bz + 0.5, { id: d.id, n: d.n, dmg: 0 });
             });
             if (held && tool) {
               held.dmg += tool.type === 'sword' ? 2 : 1;
@@ -74,32 +76,76 @@ export class Interaction {
     // ---- right button: crafting table / eat / place ----
     if (input.buttons.has(2)) {
       const hb = h ? world.getBlock(h.x, h.y, h.z) : 0;
-      if (h && (hb === Id.CRAFTING_TABLE || hb === Id.CHEST || hb === Id.FURNACE || hb === Id.FURNACE_LIT)) {
+      if (h && (hb === Id.DOOR_LOWER || hb === Id.DOOR_UPPER)) {
+        if (this.cooldown <= 0) { // open / close both halves
+          const ly = hb === Id.DOOR_LOWER ? h.y : h.y - 1, m = world.getMeta(h.x, ly, h.z) ^ 4;
+          world.setMeta(h.x, ly, h.z, m); world.setMeta(h.x, ly + 1, h.z, m);
+          this.cooldown = 0.3;
+        }
+      } else if (h && (hb === Id.CRAFTING_TABLE || hb === Id.CHEST || hb === Id.FURNACE || hb === Id.FURNACE_LIT)) {
         if (this.cooldown <= 0) { this.cooldown = 0.4; c.openContainer(hb === Id.CRAFTING_TABLE ? 'crafting' : hb === Id.CHEST ? 'chest' : 'furnace', h.x, h.y, h.z); }
       } else if (def?.food && c.mode === 'survival' && c.vitals.hunger < 20) {
         this.eating += dt;
         if (this.eating >= 1.2) { c.inv.decrement(this.selected); c.vitals.eat(def.food.hunger, def.food.sat); this.eating = 0; this.cooldown = 0.3; }
       } else {
         this.eating = 0;
-        if (def?.block !== undefined && h && (h.nx || h.ny || h.nz) && this.cooldown <= 0) {
-          const px = h.x + h.nx, py = h.y + h.ny, pz = h.z + h.nz;
-          let placeId: number = def.block;
-          if (placeId === Id.TORCH && !h.ny) placeId = h.nx > 0 ? Id.TORCH_NX : h.nx < 0 ? Id.TORCH_PX : h.nz > 0 ? Id.TORCH_NZ : Id.TORCH_PZ; // wall torch: named by where its support is
-          const solidBody = BLOCKS[placeId].solid && overlapsBlock(player.body, px, py, pz);
-          if (py >= 0 && py < CHUNK_HEIGHT && !BLOCKS[world.getBlock(px, py, pz)].solid && !solidBody && world.supported(placeId, px, py, pz)) {
-            world.setBlock(px, py, pz, placeId);
-            if (c.mode === 'survival') c.inv.decrement(this.selected);
-            this.cooldown = 0.2;
-          }
-        }
+        if (held && def && h && this.cooldown <= 0 && this.use(world, player, c, held, def, h)) this.cooldown = 0.2;
       }
     } else this.eating = 0;
   }
 
+  /** Right-click with an item on a block face: places blocks (with orientation), doors, seeds, or tills soil with a hoe. */
+  private use(world: World, player: Player, c: InteractCtx, held: Stack, def: ItemDef, h: Hit): boolean {
+    const survival = c.mode === 'survival';
+    const consume = () => { if (survival) c.inv.decrement(this.selected); };
+    const free = (x: number, y: number, z: number) => !BLOCKS[world.getBlock(x, y, z)].solid;
+    const hid = world.getBlock(h.x, h.y, h.z);
+    const px = h.x + h.nx, py = h.y + h.ny, pz = h.z + h.nz;
+
+    if (def.tool?.type === 'hoe') {
+      if (h.ny !== 1 || (hid !== Id.GRASS && hid !== Id.DIRT) || !free(h.x, h.y + 1, h.z)) return false;
+      world.setBlock(h.x, h.y, h.z, Id.FARMLAND);
+      if (survival) { held.dmg += 1; if (held.dmg >= def.tool.durability) c.inv.set(this.selected, null); }
+      return true;
+    }
+    if (held.id === Item.SEEDS) {
+      if (h.ny !== 1 || (hid !== Id.FARMLAND && hid !== Id.FARMLAND_WET) || world.getBlock(px, py, pz) !== Id.AIR) return false;
+      world.setBlock(px, py, pz, Id.WHEAT, 0); consume(); return true;
+    }
+    if (!(h.nx || h.ny || h.nz) || py < 0 || py >= CHUNK_HEIGHT) return false;
+    const d = player.dir();
+    const dir = Math.abs(d[0]) > Math.abs(d[2]) ? (d[0] > 0 ? 0 : 1) : (d[2] > 0 ? 2 : 3); // the way the player faces: 0:+x 1:-x 2:+z 3:-z
+
+    if (held.id === Item.DOOR) {
+      if (py + 1 >= CHUNK_HEIGHT || !free(px, py, pz) || !free(px, py + 1, pz) || !world.supported(Id.DOOR_LOWER, px, py, pz, dir)) return false;
+      if (overlapsBlock(player.body, px, py, pz) || overlapsBlock(player.body, px, py + 1, pz)) return false;
+      world.setBlock(px, py, pz, Id.DOOR_LOWER, dir); world.setBlock(px, py + 1, pz, Id.DOOR_UPPER, dir); consume(); return true;
+    }
+    if (def.block === undefined) return false;
+
+    let id: number = def.block, meta = 0;
+    const kind = BLOCKS[id].boxKind;
+    if (id === Id.TORCH && !h.ny) id = h.nx > 0 ? Id.TORCH_NX : h.nx < 0 ? Id.TORCH_PX : h.nz > 0 ? Id.TORCH_NZ : Id.TORCH_PZ; // wall torch: named by where its support is
+    else if (kind === 'slab') {
+      if (hid === id) { // clicking the open face of a slab of the same kind completes it into a full block
+        const top = (world.getMeta(h.x, h.y, h.z) & 1) === 1;
+        if ((h.ny === 1 && !top) || (h.ny === -1 && top)) { world.setBlock(h.x, h.y, h.z, FULL_BLOCK_OF_SLAB[id]); consume(); return true; }
+      }
+      meta = h.ny > 0 ? 0 : h.ny < 0 ? 1 : h.py - h.y > 0.5 ? 1 : 0;
+    } else if (kind === 'stairs') meta = dir | (h.ny < 0 || (h.ny === 0 && h.py - h.y > 0.5) ? 4 : 0);
+    else if (kind === 'ladder') { if (h.ny !== 0) return false; meta = h.nx > 0 ? 1 : h.nx < 0 ? 0 : h.nz > 0 ? 3 : 2; } // direction of the wall it clings to
+    else if (id === Id.LEAVES) meta = 1; // player-placed leaves never decay
+
+    if (!free(px, py, pz) || (BLOCKS[id].solid && overlapsBlock(player.body, px, py, pz)) || !world.supported(id, px, py, pz, meta)) return false;
+    world.setBlock(px, py, pz, id, meta);
+    consume();
+    return true;
+  }
+
   /** Removes a block. Anything attached to it (plants, torches) pops off through World.onPop. */
-  private breakBlock(world: World, x: number, y: number, z: number, onBreak?: (id: number, x: number, y: number, z: number) => void): void {
-    const id = world.getBlock(x, y, z);
+  private breakBlock(world: World, x: number, y: number, z: number, onBreak?: (id: number, x: number, y: number, z: number, meta: number) => void): void {
+    const id = world.getBlock(x, y, z), meta = world.getMeta(x, y, z);
     world.setBlock(x, y, z, Id.AIR);
-    onBreak?.(id, x, y, z);
+    onBreak?.(id, x, y, z, meta);
   }
 }

@@ -122,6 +122,9 @@ const wheatStage = (stage: number): Painter => (x, y, r) => {
   const t = stage / 7;
   return noisy([Math.round(70 + t * 150), Math.round(150 - t * 15), Math.round(40 - t * 10)] as Tint, 14, r);
 };
+const meat = (base: Tint, mark: Tint, bone: Tint): Painter => layered([
+  { pts: blob(8, 9, 5, 4), col: base, amt: 10 }, { pts: [[6, 8], [9, 10], [7, 11], [10, 8]], col: mark, amt: 6 }, { pts: [[3, 13], [4, 12], [2, 14]], col: bone, amt: 4 },
+]);
 const bevel = (base: Tint, edge: number): Painter => (x, y, r) => noisy(base, 5, r, x === 0 || y === 0 || x === 15 || y === 15 ? -edge : x === 1 || y === 1 ? edge / 2 : 0);
 Object.assign(PAINTERS, ITEM_PAINTERS, {
   torch: (x: number, y: number, r: () => number) => (x === 7 || x === 8) ? (y >= 6 && y <= 7 ? noisy(y === 6 ? [255, 220, 90] : [255, 150, 40], 10, r) : y >= 8 ? noisy([128, 90, 48], 10, r) : CLEAR) : CLEAR,
@@ -140,6 +143,13 @@ Object.assign(PAINTERS, ITEM_PAINTERS, {
   item_wooden_door: (x: number, y: number, r: () => number) => (x >= 4 && x <= 11 && y >= 1 && y <= 14 ? (x === 10 && y === 8 ? noisy([200, 200, 195], 5, r) : noisy([150, 108, 56], 8, r, x === 4 || x === 11 || y === 1 || y === 14 ? -30 : 0)) : CLEAR),
   item_wheat_seeds: (x: number, y: number, r: () => number) => (cellHash(x >> 1, y >> 1) < 0.22 && x > 2 && x < 13 && y > 5 && y < 14 ? noisy([90, 140, 50], 14, r) : CLEAR),
   item_wheat: (x: number, y: number, r: () => number) => ([5, 8, 11].some((c) => Math.abs(x - c - (14 - y) * 0.15) < 0.9) && y >= 2 ? noisy(y < 7 ? [214, 180, 70] : [150, 125, 55], 14, r) : CLEAR),
+  wool: (x: number, y: number, r: () => number) => noisy([238, 235, 226], 9, r, cellHash(x >> 1, y >> 1) < 0.22 ? -16 : 0),
+  item_raw_beef: meat([198, 70, 76], [232, 150, 150], [236, 232, 220]), item_cooked_beef: meat([138, 78, 44], [96, 54, 30], [236, 232, 220]),
+  item_raw_porkchop: meat([236, 150, 156], [250, 206, 208], [236, 232, 220]), item_cooked_porkchop: meat([190, 120, 78], [138, 82, 50], [236, 232, 220]),
+  item_raw_mutton: meat([176, 62, 70], [214, 120, 124], [236, 232, 220]), item_cooked_mutton: meat([128, 72, 42], [88, 50, 28], [236, 232, 220]),
+  item_raw_chicken: meat([240, 196, 174], [252, 226, 210], [236, 232, 220]), item_cooked_chicken: meat([206, 144, 70], [150, 96, 44], [236, 232, 220]),
+  item_leather: layered([{ pts: rows([[4, 4, 11], [5, 3, 12], [6, 3, 12], [7, 3, 12], [8, 3, 12], [9, 3, 12], [10, 3, 12], [11, 4, 11]]), col: [150, 96, 54], amt: 12 }, { pts: [[5, 5], [5, 9], [10, 5], [10, 9], [7, 7], [8, 8]], col: [108, 66, 36] }]),
+  item_feather: layered([{ pts: diag(3, 13, 10), col: [220, 218, 210] }, { pts: [...diag(5, 13, 8), ...diag(4, 11, 7)], col: [246, 244, 238], amt: 6 }, { pts: [[11, 4], [12, 3], [12, 5]], col: [200, 198, 190] }]),
   iron_block: bevel([222, 222, 222], 28), gold_block: bevel([250, 224, 70], 34), diamond_block: bevel([98, 222, 214], 36),
   coal_block: bevel([28, 28, 30], 14), redstone_block: bevel([172, 22, 22], 34), lapis_block: bevel([40, 82, 182], 30),
   crafting_table_top: (x: number, y: number, r: () => number) => noisy([150, 112, 62], 6, r, x % 5 === 0 || y % 5 === 0 ? -35 : 0),

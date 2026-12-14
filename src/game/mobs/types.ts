@@ -1,0 +1,94 @@
+// Mob definitions: stats, spawn rules, drops and a procedural box model. All art is original and generated in code.
+import { Biome } from '../../world/biomes';
+import { Id } from '../../world/blocks';
+import { Item } from '../items';
+
+export type RGB = [number, number, number];
+export type Anim = 'legA' | 'legB' | 'head' | 'wingL' | 'wingR';
+/** One box of a model. Sizes/positions are in blocks, relative to the mob's feet (bottom centre), facing +z. */
+export interface PartDef {
+  name: string;
+  size: [number, number, number];
+  pos: [number, number, number];     // centre of the box at rest
+  pivot?: [number, number, number];  // joint the part swings around (defaults to its centre)
+  anim?: Anim;
+  /** Colour of pixel (x, y) in 0..15 of face 0..5 (+x, -x, +y, -y, +z front, -z back). */
+  paint: (face: number, x: number, y: number, r: () => number) => RGB;
+}
+export interface DropDef { id: number; min: number; max: number }
+export interface MobType {
+  id: string; name: string;
+  w: number; h: number; hp: number; speed: number;
+  weight: number; group: [number, number];
+  biomes: number[]; surfaces: number[];
+  drops: DropDef[];
+  parts: PartDef[];
+}
+
+const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+const jit = (c: RGB, amt: number, r: () => number): RGB => { const n = (r() - 0.5) * 2 * amt; return [clamp(c[0] + n), clamp(c[1] + n), clamp(c[2] + n)]; };
+const hash = (a: number, b: number, c: number): number => { let h = Math.imul(a + 17, 374761393) ^ Math.imul(b + 31, 668265263) ^ Math.imul(c + 7, 1274126177); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const solid = (c: RGB, amt = 8) => (_f: number, _x: number, _y: number, r: () => number): RGB => jit(c, amt, r);
+
+// ---- cow: rust-and-cream patches, pale muzzle ----
+const RUST: RGB = [148, 88, 54], CREAM: RGB = [232, 222, 198], HOOF: RGB = [58, 44, 38], MUZZLE: RGB = [214, 176, 160], DARK: RGB = [44, 32, 30];
+const cowBody = (f: number, x: number, y: number, r: () => number): RGB => (hash(x >> 2, (y >> 2) + f * 5, 11) < 0.4 ? jit(CREAM, 8, r) : jit(RUST, 10, r));
+const COW_PARTS: PartDef[] = [
+  { name: 'body', size: [0.8, 0.7, 1.2], pos: [0, 0.95, 0], paint: cowBody },
+  { name: 'head', size: [0.55, 0.55, 0.5], pos: [0, 1.12, 0.82], pivot: [0, 1.0, 0.6], anim: 'head', paint: (f, x, y, r) => f === 4 ? ((y >= 9) ? (y === 12 && (x === 5 || x === 10) ? DARK : jit(MUZZLE, 6, r)) : (y === 5 && (x === 3 || x === 12) ? DARK : jit(CREAM, 6, r))) : cowBody(f, x, y, r) },
+  { name: 'hornL', size: [0.08, 0.16, 0.08], pos: [0.3, 1.46, 0.78], paint: solid([226, 214, 186]) },
+  { name: 'hornR', size: [0.08, 0.16, 0.08], pos: [-0.3, 1.46, 0.78], paint: solid([226, 214, 186]) },
+  { name: 'udder', size: [0.26, 0.1, 0.3], pos: [0, 0.55, -0.35], paint: solid([226, 150, 150]) },
+  ...([[0.27, 0.42, 'legA'], [-0.27, 0.42, 'legB'], [0.27, -0.42, 'legB'], [-0.27, -0.42, 'legA']] as [number, number, Anim][]).map(([x, z, a], i): PartDef => ({
+    name: `leg${i}`, size: [0.24, 0.55, 0.24], pos: [x, 0.275, z], pivot: [x, 0.55, z], anim: a, paint: (f, _x, y, r) => (f === 3 || y > 12 ? jit(HOOF, 6, r) : jit(RUST, 10, r)),
+  })),
+];
+
+// ---- pig: pink, darker snout ----
+const PINK: RGB = [236, 156, 166], SNOUT: RGB = [214, 120, 134];
+const pigPaint = (f: number, x: number, y: number, r: () => number): RGB => (hash(x >> 1, y >> 1, f) < 0.08 ? jit([222, 134, 146], 6, r) : jit(PINK, 8, r));
+const PIG_PARTS: PartDef[] = [
+  { name: 'body', size: [0.7, 0.55, 0.95], pos: [0, 0.58, 0], paint: pigPaint },
+  { name: 'head', size: [0.5, 0.45, 0.45], pos: [0, 0.72, 0.68], pivot: [0, 0.62, 0.5], anim: 'head', paint: (f, x, y, r) => f === 4 ? ((y === 6 && (x === 3 || x === 12)) ? DARK : jit(PINK, 6, r)) : pigPaint(f, x, y, r) },
+  { name: 'snout', size: [0.26, 0.18, 0.1], pos: [0, 0.64, 0.96], pivot: [0, 0.62, 0.5], anim: 'head', paint: (f, x, y, r) => (f === 4 && y >= 6 && y <= 9 && (x === 5 || x === 10) ? DARK : jit(SNOUT, 6, r)) },
+  ...([[0.22, 0.32, 'legA'], [-0.22, 0.32, 'legB'], [0.22, -0.32, 'legB'], [-0.22, -0.32, 'legA']] as [number, number, Anim][]).map(([x, z, a], i): PartDef => ({
+    name: `leg${i}`, size: [0.2, 0.3, 0.2], pos: [x, 0.15, z], pivot: [x, 0.3, z], anim: a, paint: (f, _x, y, r) => (f === 3 || y > 12 ? jit([120, 70, 76], 5, r) : jit([226, 142, 152], 8, r)),
+  })),
+];
+
+// ---- sheep: cream wool, tan face ----
+const WOOL: RGB = [238, 232, 216], FACE: RGB = [196, 164, 138];
+const sheepWool = (_f: number, x: number, y: number, r: () => number): RGB => (hash(x >> 1, y >> 1, 3) < 0.25 ? jit([222, 216, 198], 6, r) : jit(WOOL, 9, r));
+const SHEEP_PARTS: PartDef[] = [
+  { name: 'wool', size: [0.82, 0.76, 1.0], pos: [0, 0.98, 0], paint: sheepWool },
+  { name: 'head', size: [0.44, 0.46, 0.46], pos: [0, 1.12, 0.72], pivot: [0, 1.0, 0.5], anim: 'head', paint: (f, x, y, r) => (f === 4 ? ((y === 5 && (x === 3 || x === 12)) ? DARK : jit(FACE, 6, r)) : f === 2 ? jit(WOOL, 6, r) : jit(FACE, 8, r)) },
+  ...([[0.24, 0.32, 'legA'], [-0.24, 0.32, 'legB'], [0.24, -0.32, 'legB'], [-0.24, -0.32, 'legA']] as [number, number, Anim][]).map(([x, z, a], i): PartDef => ({
+    name: `leg${i}`, size: [0.2, 0.55, 0.2], pos: [x, 0.275, z], pivot: [x, 0.55, z], anim: a, paint: solid([178, 150, 128], 8),
+  })),
+];
+
+// ---- chicken: white, yellow beak and legs, red comb ----
+const FEATHER_W: RGB = [244, 242, 236], BEAK: RGB = [240, 190, 52], COMB: RGB = [200, 42, 42], LEG: RGB = [234, 188, 64];
+const CHICKEN_PARTS: PartDef[] = [
+  { name: 'body', size: [0.34, 0.3, 0.5], pos: [0, 0.4, 0], paint: (_f, _x, _y, r) => jit(FEATHER_W, 6, r) },
+  { name: 'head', size: [0.2, 0.24, 0.2], pos: [0, 0.68, 0.3], pivot: [0, 0.58, 0.2], anim: 'head', paint: (f, x, y, r) => (f === 4 && y === 6 && (x === 3 || x === 12) ? DARK : jit(FEATHER_W, 5, r)) },
+  { name: 'beak', size: [0.1, 0.06, 0.1], pos: [0, 0.66, 0.45], pivot: [0, 0.58, 0.2], anim: 'head', paint: solid(BEAK, 4) },
+  { name: 'comb', size: [0.05, 0.08, 0.12], pos: [0, 0.83, 0.3], pivot: [0, 0.58, 0.2], anim: 'head', paint: solid(COMB, 6) },
+  { name: 'wingL', size: [0.05, 0.2, 0.3], pos: [0.2, 0.43, 0], pivot: [0.18, 0.52, 0], anim: 'wingL', paint: (_f, _x, _y, r) => jit([232, 230, 222], 7, r) },
+  { name: 'wingR', size: [0.05, 0.2, 0.3], pos: [-0.2, 0.43, 0], pivot: [-0.18, 0.52, 0], anim: 'wingR', paint: (_f, _x, _y, r) => jit([232, 230, 222], 7, r) },
+  { name: 'legL', size: [0.05, 0.22, 0.05], pos: [0.08, 0.11, 0], pivot: [0.08, 0.22, 0], anim: 'legA', paint: solid(LEG, 4) },
+  { name: 'legR', size: [0.05, 0.22, 0.05], pos: [-0.08, 0.11, 0], pivot: [-0.08, 0.22, 0], anim: 'legB', paint: solid(LEG, 4) },
+];
+
+const B = Biome;
+export const MOB_TYPES: MobType[] = [
+  { id: 'cow', name: 'Cow', w: 0.9, h: 1.4, hp: 10, speed: 1.0, weight: 8, group: [2, 4], biomes: [B.PLAINS, B.FOREST, B.TAIGA, B.SAVANNA, B.SNOWY, B.MOUNTAINS], surfaces: [Id.GRASS, Id.SNOW],
+    drops: [{ id: Item.LEATHER, min: 0, max: 2 }, { id: Item.RAW_BEEF, min: 1, max: 3 }], parts: COW_PARTS },
+  { id: 'pig', name: 'Pig', w: 0.85, h: 0.9, hp: 10, speed: 1.2, weight: 10, group: [2, 3], biomes: [B.PLAINS, B.FOREST, B.JUNGLE, B.SWAMP], surfaces: [Id.GRASS],
+    drops: [{ id: Item.RAW_PORKCHOP, min: 1, max: 3 }], parts: PIG_PARTS },
+  { id: 'sheep', name: 'Sheep', w: 0.9, h: 1.3, hp: 8, speed: 1.1, weight: 12, group: [2, 4], biomes: [B.PLAINS, B.FOREST, B.TAIGA, B.MOUNTAINS, B.SNOWY], surfaces: [Id.GRASS, Id.SNOW],
+    drops: [{ id: Id.WOOL, min: 1, max: 1 }, { id: Item.RAW_MUTTON, min: 1, max: 2 }], parts: SHEEP_PARTS },
+  { id: 'chicken', name: 'Chicken', w: 0.4, h: 0.7, hp: 4, speed: 1.4, weight: 10, group: [2, 4], biomes: [B.PLAINS, B.FOREST, B.JUNGLE, B.SAVANNA, B.TAIGA], surfaces: [Id.GRASS],
+    drops: [{ id: Item.FEATHER, min: 0, max: 2 }, { id: Item.RAW_CHICKEN, min: 1, max: 1 }], parts: CHICKEN_PARTS },
+];
+export const mobType = (id: string): MobType | undefined => MOB_TYPES.find((t) => t.id === id);

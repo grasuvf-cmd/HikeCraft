@@ -18,6 +18,8 @@ import { TickState, runRandomTicks } from '../world/ticks';
 import { blockBoxes, boundsOf } from '../world/shapes';
 import { entityKey } from '../world/blockEntity';
 import { restoreEntities, serializeEntities, tickBlockEntities } from './entities';
+import { MobManager, MobSpawner } from './mobs/mobs';
+import { MobRenderer } from '../render/mobRenderer';
 import { Hotbar } from '../ui/hotbar';
 import { Hud } from '../ui/hud';
 import { InventoryScreen, type ScreenKind } from '../ui/inventoryScreen';
@@ -44,6 +46,9 @@ export class Game {
   readonly inv: Inventory;
   readonly vitals = new Vitals();
   readonly drops: DropManager;
+  readonly mobs = new MobManager();
+  private spawner = new MobSpawner();
+  private mobRenderer: MobRenderer;
   player: Player;
   ui: UiState = 'none';
   private chunks: ChunkRenderer;
@@ -82,6 +87,12 @@ export class Game {
     this.drops.restore(meta.drops);
     this.world.onPop = (id, x, y, z, meta) => { if (this.mode === 'survival') for (const d of rollDrops(id, null, Math.random, meta)) this.drops.spawn(x + 0.5, y + 0.4, z + 0.5, { id: d.id, n: d.n, dmg: 0 }); };
     this.world.onEntityRemoved = (e, x, y, z) => { if (this.mode === 'survival') for (const s of e.slots) if (s) this.drops.spawn(x + 0.5, y + 0.6, z + 0.5, s); };
+    this.mobs.restore(meta.mobs);
+    this.mobRenderer = new MobRenderer(this.scene);
+    this.mobs.onDeath = (m) => {
+      if (this.mode !== 'survival') return;
+      for (const d of m.type.drops) { const n = d.min + Math.floor(Math.random() * (d.max - d.min + 1)); if (n > 0) this.drops.spawn(m.x, m.y + 0.4, m.z, { id: d.id, n, dmg: 0 }); }
+    };
     this.screen = new InventoryScreen(sh.atlas, this.inv, {
       mode: () => this.mode,
       onClose: () => { this.ui = 'none'; sh.renderer.domElement.requestPointerLock(); },
@@ -144,7 +155,7 @@ export class Game {
     if (playing && this.ui === 'none') {
       const p = this.player, b = p.body;
       p.update(dt, input, this.world, { canFly: !survival, canSprint: !survival || this.vitals.hunger > 6 });
-      this.interaction.update(dt, input, p, this.world, { mode: this.mode, inv: this.inv, vitals: this.vitals, drops: this.drops, openContainer: (k, x, y, z) => this.openContainer(k, x, y, z) });
+      this.interaction.update(dt, input, p, this.world, { mode: this.mode, inv: this.inv, vitals: this.vitals, drops: this.drops, mobs: this.mobs, openContainer: (k, x, y, z) => this.openContainer(k, x, y, z) });
       if (survival) {
         const id = (dy: number) => this.world.getBlock(Math.floor(b.x), Math.floor(b.y + dy), Math.floor(b.z));
         const cactus = [[0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]].some(([ox, oz]) => [0.3, 1.2].some((dy) => this.world.getBlock(Math.floor(b.x + ox), Math.floor(b.y + dy), Math.floor(b.z + oz)) === Id.CACTUS));
@@ -155,6 +166,8 @@ export class Game {
         if (this.vitals.dead) this.die();
       }
       this.drops.update(dt, b.x, b.y, b.z, this.inv);
+      this.mobs.update(this.world, dt, b.x, b.z);
+      this.spawner.update(this.world, this.mobs, dt, b.x, b.z);
       runRandomTicks(this.world, this.tickState, dt, Math.floor(b.x / CHUNK_SIZE), Math.floor(b.z / CHUNK_SIZE));
     }
     if (playing || this.ui === 'chest' || this.ui === 'furnace') tickBlockEntities(this.world, dt);
@@ -181,6 +194,7 @@ export class Game {
     this.crack.visible = !!m && m.progress > 0.02;
     if (m) { this.crack.position.set(m.x + 0.5, m.y + 0.5, m.z + 0.5); (this.crack.material as THREE.MeshBasicMaterial).opacity = Math.min(0.75, m.progress * 0.8); }
 
+    this.mobRenderer.sync(this.mobs.list, this.world, 0.32 + 0.68 * this.sky.daylight, dt);
     this.chunks.update(ex, ez, 2, 3);
     this.sinceGc += dt;
     if (this.sinceGc > 3) { this.sinceGc = 0; this.world.pruneFar(Math.floor(ex / CHUNK_SIZE), Math.floor(ez / CHUNK_SIZE), RENDER_RADIUS + 3); }
@@ -202,7 +216,7 @@ export class Game {
       this.fps = Math.round(this.frames / this.fpsAcc); this.fpsAcc = 0; this.frames = 0;
       const b = this.player.body, held = this.inv.get(this.interaction.selected);
       this.sh.debug.textContent = `HikeCraft  ${this.fps} fps  ${this.sky.clockText()}  ${this.mode}${this.player.flying ? ' [FLY]' : ''}${this.saving ? '  saving…' : ''}${this.saveFailed ? '  SAVE FAILED' : ''}\n` +
-        `xyz ${b.x.toFixed(1)} ${b.y.toFixed(1)} ${b.z.toFixed(1)}  chunks ${this.chunks.stats.chunks}  drops ${this.drops.list.length}\n` +
+        `xyz ${b.x.toFixed(1)} ${b.y.toFixed(1)} ${b.z.toFixed(1)}  chunks ${this.chunks.stats.chunks}  drops ${this.drops.list.length}  mobs ${this.mobs.list.length}\n` +
         `light ${this.world.light.get(Math.floor(b.x), Math.floor(b.y + 1), Math.floor(b.z), true)}/${this.world.light.get(Math.floor(b.x), Math.floor(b.y + 1), Math.floor(b.z), false)} (sky/block)  biome ${BIOMES[this.world.biomeAt(Math.floor(b.x), Math.floor(b.z))].name}  holding ${held ? BLOCKS[held.id]?.name ?? 'item ' + held.id : 'nothing'}` +
         (h ? `  looking at ${BLOCKS[this.world.getBlock(h.x, h.y, h.z)].name}` : '');
     }
@@ -221,7 +235,7 @@ export class Game {
       const v = this.vitals;
       this.meta = {
         ...this.meta, lastPlayed: Date.now(), player: this.player.state(), selected: this.interaction.selected, time: this.sky.time,
-        inventory: this.inv.serialize(), health: v.dead ? 20 : Math.max(1, v.health), hunger: v.hunger, saturation: v.saturation, spawn: this.spawn, drops: this.drops.serialize(), blockEntities: serializeEntities(this.world),
+        inventory: this.inv.serialize(), health: v.dead ? 20 : Math.max(1, v.health), hunger: v.hunger, saturation: v.saturation, spawn: this.spawn, drops: this.drops.serialize(), blockEntities: serializeEntities(this.world), mobs: this.mobs.serialize(),
       };
       await store.saveAll(this.meta, recs);
       this.world.markWritten(recs);
@@ -240,6 +254,7 @@ export class Game {
   dispose(): void {
     this.screen.close();
     this.chunks.disposeAll();
+    this.mobRenderer.dispose();
     this.drops.dispose();
     this.scene.clear();
     this.sh.underwater.style.display = 'none';

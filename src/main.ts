@@ -9,6 +9,7 @@ import { makeFlatMaterial, makeLitMaterial } from './render/materials';
 import { Menu } from './ui/menu';
 import { SaveStore } from './save/storage';
 import { exportWorld, importWorld } from './save/serialize';
+import { MOB_TYPES } from './game/mobs/types';
 import { newWorldMeta, seedFromString, newId, type WorldMeta } from './save/types';
 
 async function main(): Promise<void> {
@@ -37,7 +38,7 @@ async function main(): Promise<void> {
 
   let game: Game | null = null;
   // Dev/test hook: lets automated browser tests inspect the running game.
-  (window as unknown as { __hike: unknown }).__hike = { get game() { return game; }, sh };
+  (window as unknown as { __hike: unknown }).__hike = { get game() { return game; }, sh, mobTypes: MOB_TYPES };
 
   const download = (name: string, text: string) => {
     const a = document.createElement('a');

@@ -36,7 +36,7 @@ const P: Record<number, Partial<BlockProps>> = {
   [Id.LADDER]: { hardness: 0.4, tool: 'axe' },
   [Id.DOOR_LOWER]: { hardness: 3, tool: 'axe', drops: [d(Item.DOOR)] }, [Id.DOOR_UPPER]: { hardness: 3, tool: 'axe', drops: [] },
   [Id.FARMLAND]: { hardness: 0.6, tool: 'shovel', drops: [d(Id.DIRT)] }, [Id.FARMLAND_WET]: { hardness: 0.6, tool: 'shovel', drops: [d(Id.DIRT)] },
-  [Id.WHEAT]: { hardness: 0 }, [Id.SAPLING]: { hardness: 0 },
+  [Id.WOOL]: { hardness: 0.8 }, [Id.WHEAT]: { hardness: 0 }, [Id.SAPLING]: { hardness: 0 },
   [Id.BEDROCK]: { hardness: -1 }, [Id.WATER]: { hardness: -1 }, [Id.LAVA]: { hardness: -1 },
 };
 

@@ -7,6 +7,7 @@ export const SMELT_TIME = 10; // seconds per item
 export const SMELTS: Record<number, number> = {
   [Id.IRON_ORE]: Item.IRON_INGOT, [Id.GOLD_ORE]: Item.GOLD_INGOT, [Id.SAND]: Id.GLASS, [Id.COBBLESTONE]: Id.STONE,
   [Id.RED_SAND]: Id.GLASS, [Id.CLAY]: Id.TERRACOTTA,
+  [Item.RAW_BEEF]: Item.COOKED_BEEF, [Item.RAW_PORKCHOP]: Item.COOKED_PORKCHOP, [Item.RAW_MUTTON]: Item.COOKED_MUTTON, [Item.RAW_CHICKEN]: Item.COOKED_CHICKEN,
 };
 /** Burn time in seconds. */
 export const FUELS: Record<number, number> = {

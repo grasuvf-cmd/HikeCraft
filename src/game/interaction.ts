@@ -12,10 +12,11 @@ import type { World } from '../world/world';
 import type { Inventory } from './inventory';
 import type { Vitals } from './vitals';
 import type { DropManager } from './drops';
+import type { MobManager, Mob } from './mobs/mobs';
 import type { GameMode } from '../save/types';
 
 export const REACH = 6;
-export interface InteractCtx { mode: GameMode; inv: Inventory; vitals: Vitals; drops: DropManager; openContainer(kind: 'crafting' | 'chest' | 'furnace', x: number, y: number, z: number): void }
+export interface InteractCtx { mode: GameMode; inv: Inventory; vitals: Vitals; drops: DropManager; mobs: MobManager; openContainer(kind: 'crafting' | 'chest' | 'furnace', x: number, y: number, z: number): void }
 
 /** Hotbar selection, mining (with progress), placing, eating, dropping and opening the crafting table. */
 export class Interaction {
@@ -23,6 +24,8 @@ export class Interaction {
   selected = 0;
   mining: { x: number; y: number; z: number; progress: number } | null = null;
   eating = 0;
+  targetMob: Mob | null = null;
+  private attackCd = 0;
   private cooldown = 0;
 
   update(dt: number, input: Input, player: Player, world: World, c: InteractCtx): void {
@@ -45,8 +48,21 @@ export class Interaction {
       c.drops.spawn(ex + dx * 0.4, ey - 0.3 + dy * 0.4, ez + dz * 0.4, { id: held.id, n: 1, dmg: held.dmg }, [dx * 5, dy * 5 + 1.5, dz * 5], 1.5);
     }
 
-    // ---- left button: mine ----
-    if (input.buttons.has(0) && h) {
+    // ---- left button: attack an animal if one is closer than the block, otherwise mine ----
+    this.attackCd -= dt;
+    const mh = c.mobs.raycast(ex, ey, ez, dx, dy, dz, REACH);
+    const mobTarget = mh && mh.t < (h ? h.dist : Infinity) ? mh : null;
+    this.targetMob = mobTarget ? mobTarget.mob : null;
+    if (input.buttons.has(0) && mobTarget) {
+      this.mining = null;
+      if (this.attackCd <= 0) {
+        const b = player.body, falling = b.vy < -1 && !b.onGround && !player.flying; // jumping attacks hit harder
+        c.mobs.hurt(mobTarget.mob, (tool?.damage ?? 1) * (falling ? 1.5 : 1), b.x, b.z);
+        if (held && tool && c.mode === 'survival') { held.dmg += tool.type === 'sword' || tool.type === 'axe' ? 1 : 2; if (held.dmg >= tool.durability) c.inv.set(this.selected, null); }
+        c.vitals.addExhaustion(0.1);
+        this.attackCd = 0.5;
+      }
+    } else if (input.buttons.has(0) && h) {
       const id = world.getBlock(h.x, h.y, h.z);
       if (c.mode === 'creative') {
         this.mining = null;

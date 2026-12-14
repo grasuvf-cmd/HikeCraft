@@ -41,7 +41,7 @@ function walk(w: World, b: Body, vx: number, vz: number, seconds: number, jump =
 }
 
 // ---- registry & shapes ----
-check('block ids still match their array index (57-72 added)', BLOCKS.every((b, i) => b.id === i) && BLOCKS.length === 73);
+check('block ids still match their array index (57-73 added)', BLOCKS.every((b, i) => b.id === i) && BLOCKS.length === 74);
 const w0 = flatWorld();
 check('slab: bottom and top halves', blockBoxes(w0, Id.STONE_SLAB, 0, 0, 0, 0)![0][4] === 0.5 && blockBoxes(w0, Id.STONE_SLAB, 1, 0, 0, 0)![0][1] === 0.5);
 check('stairs: 2 boxes, tall back in the right direction, upside-down flips', (() => {

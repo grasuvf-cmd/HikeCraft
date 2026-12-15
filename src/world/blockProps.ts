@@ -36,7 +36,7 @@ const P: Record<number, Partial<BlockProps>> = {
   [Id.LADDER]: { hardness: 0.4, tool: 'axe' },
   [Id.DOOR_LOWER]: { hardness: 3, tool: 'axe', drops: [d(Item.DOOR)] }, [Id.DOOR_UPPER]: { hardness: 3, tool: 'axe', drops: [] },
   [Id.FARMLAND]: { hardness: 0.6, tool: 'shovel', drops: [d(Id.DIRT)] }, [Id.FARMLAND_WET]: { hardness: 0.6, tool: 'shovel', drops: [d(Id.DIRT)] },
-  [Id.WOOL]: { hardness: 0.8 }, [Id.WHEAT]: { hardness: 0 }, [Id.SAPLING]: { hardness: 0 },
+  [Id.WOOL]: { hardness: 0.8 }, [Id.BED_FOOT]: { hardness: 0.2, drops: [d(Item.BED)] }, [Id.BED_HEAD]: { hardness: 0.2, drops: [] }, [Id.WHEAT]: { hardness: 0 }, [Id.SAPLING]: { hardness: 0 },
   [Id.BEDROCK]: { hardness: -1 }, [Id.WATER]: { hardness: -1 }, [Id.LAVA]: { hardness: -1 },
 };
 
@@ -62,6 +62,7 @@ export function breakTime(id: number, tool: ToolDef | null): number {
 /** Items dropped by breaking `id` (empty if the tool is too weak). */
 export function rollDrops(id: number, tool: ToolDef | null, rnd: () => number = Math.random, meta = 0): { id: number; n: number }[] {
   if (!BLOCKS[id] || !canHarvest(id, tool)) return [];
+  if (id === Id.LEAVES && tool?.type === 'shears') return [{ id: Id.LEAVES, n: 1 }]; // shears keep the leaves
   if (id === Id.WHEAT) { // ripe wheat gives wheat + seeds, a young crop only gives its seed back
     if (meta < 7) return [{ id: Item.SEEDS, n: 1 }];
     const seeds = Math.floor(rnd() * 4);

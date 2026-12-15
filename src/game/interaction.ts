@@ -4,7 +4,7 @@ import { BLOCKS, Id } from '../world/blocks';
 import { breakTime, rollDrops } from '../world/blockProps';
 import { CHUNK_HEIGHT } from '../world/chunk';
 import { getItem, Item, type ItemDef } from './items';
-import { FULL_BLOCK_OF_SLAB } from '../world/shapes';
+import { FULL_BLOCK_OF_SLAB, DIR_VEC } from '../world/shapes';
 import type { Stack } from './inventory';
 import type { Input } from './input';
 import type { Player } from './player';
@@ -16,7 +16,7 @@ import type { MobManager, Mob } from './mobs/mobs';
 import type { GameMode } from '../save/types';
 
 export const REACH = 6;
-export interface InteractCtx { mode: GameMode; inv: Inventory; vitals: Vitals; drops: DropManager; mobs: MobManager; openContainer(kind: 'crafting' | 'chest' | 'furnace', x: number, y: number, z: number): void }
+export interface InteractCtx { mode: GameMode; inv: Inventory; vitals: Vitals; drops: DropManager; mobs: MobManager; sleep(x: number, y: number, z: number): void; openContainer(kind: 'crafting' | 'chest' | 'furnace', x: number, y: number, z: number): void }
 
 /** Hotbar selection, mining (with progress), placing, eating, dropping and opening the crafting table. */
 export class Interaction {
@@ -89,10 +89,16 @@ export class Interaction {
       }
     } else this.mining = null;
 
-    // ---- right button: crafting table / eat / place ----
-    if (input.buttons.has(2)) {
+    // ---- right button on an animal: feed it or shear it ----
+    const usedOnMob = !!(input.buttons.has(2) && mobTarget && held && def && this.cooldown <= 0 && this.useOnMob(c, mobTarget.mob, held, def));
+    if (usedOnMob) this.cooldown = 0.35;
+
+    // ---- right button: crafting table / bed / door / eat / place ----
+    if (!usedOnMob && input.buttons.has(2)) {
       const hb = h ? world.getBlock(h.x, h.y, h.z) : 0;
-      if (h && (hb === Id.DOOR_LOWER || hb === Id.DOOR_UPPER)) {
+      if (h && (hb === Id.BED_FOOT || hb === Id.BED_HEAD)) {
+        if (this.cooldown <= 0) { this.cooldown = 0.6; c.sleep(h.x, h.y, h.z); }
+      } else if (h && (hb === Id.DOOR_LOWER || hb === Id.DOOR_UPPER)) {
         if (this.cooldown <= 0) { // open / close both halves
           const ly = hb === Id.DOOR_LOWER ? h.y : h.y - 1, m = world.getMeta(h.x, ly, h.z) ^ 4;
           world.setMeta(h.x, ly, h.z, m); world.setMeta(h.x, ly + 1, h.z, m);
@@ -108,6 +114,23 @@ export class Interaction {
         if (held && def && h && this.cooldown <= 0 && this.use(world, player, c, held, def, h)) this.cooldown = 0.2;
       }
     } else this.eating = 0;
+  }
+
+  /** Right-click on an animal: shears take a sheep's wool, the right food puts adults in love / speeds up babies. */
+  private useOnMob(c: InteractCtx, mob: Mob, held: Stack, def: ItemDef): boolean {
+    const survival = c.mode === 'survival';
+    if (def.tool?.type === 'shears') {
+      const n = c.mobs.shear(mob);
+      if (n <= 0) return false;
+      if (survival) {
+        c.drops.spawn(mob.x, mob.y + 0.6, mob.z, { id: Id.WOOL, n, dmg: 0 });
+        held.dmg += 1; if (held.dmg >= def.tool.durability) c.inv.set(this.selected, null);
+      }
+      return true;
+    }
+    if (!c.mobs.feed(mob, held.id)) return false;
+    if (survival) c.inv.decrement(this.selected);
+    return true;
   }
 
   /** Right-click with an item on a block face: places blocks (with orientation), doors, seeds, or tills soil with a hoe. */
@@ -136,6 +159,12 @@ export class Interaction {
       if (py + 1 >= CHUNK_HEIGHT || !free(px, py, pz) || !free(px, py + 1, pz) || !world.supported(Id.DOOR_LOWER, px, py, pz, dir)) return false;
       if (overlapsBlock(player.body, px, py, pz) || overlapsBlock(player.body, px, py + 1, pz)) return false;
       world.setBlock(px, py, pz, Id.DOOR_LOWER, dir); world.setBlock(px, py + 1, pz, Id.DOOR_UPPER, dir); consume(); return true;
+    }
+    if (held.id === Item.BED) { // two blocks: the foot where you click, the head one block further in the direction you face
+      const v = DIR_VEC[dir], hx = px + v[0], hz = pz + v[2];
+      if (!free(px, py, pz) || !free(hx, py, hz) || !BLOCKS[world.getBlock(px, py - 1, pz)].opaque || !BLOCKS[world.getBlock(hx, py - 1, hz)].opaque) return false;
+      if (overlapsBlock(player.body, px, py, pz) || overlapsBlock(player.body, hx, py, hz)) return false;
+      world.setBlock(hx, py, hz, Id.BED_HEAD, dir); world.setBlock(px, py, pz, Id.BED_FOOT, dir); consume(); return true;
     }
     if (def.block === undefined) return false;
 

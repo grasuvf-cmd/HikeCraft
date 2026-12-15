@@ -70,9 +70,14 @@ export class World {
   supported(id: number, x: number, y: number, z: number, meta = 0): boolean {
     const def = BLOCKS[id];
     const side = def.support ?? (def.shape === 'cross' ? 'below' : null);
-    if (!side) return true;
+    if (!side && def.boxKind !== 'bed') return true;
     if (side === 'farmland') { const b = this.getBlock(x, y - 1, z); return b === Id.FARMLAND || b === Id.FARMLAND_WET; }
     if (side === 'door') return this.getBlock(x, y - 1, z) === Id.DOOR_LOWER;
+    if (id === Id.BED_FOOT || id === Id.BED_HEAD) { // both halves must exist, each on solid ground
+      const v = DIR_VEC[meta & 3], k = id === Id.BED_FOOT ? 1 : -1;
+      return BLOCKS[this.getBlock(x, y - 1, z)].opaque && this.getBlock(x + v[0] * k, y, z + v[2] * k) === (id === Id.BED_FOOT ? Id.BED_HEAD : Id.BED_FOOT);
+    }
+    if (!side) return true;
     const [dx, dy, dz] = side === 'below' ? [0, -1, 0] : side === 'meta' ? DIR_VEC[meta & 3] : side === 'px' ? [1, 0, 0] : side === 'nx' ? [-1, 0, 0] : side === 'pz' ? [0, 0, 1] : [0, 0, -1];
     const n = BLOCKS[this.getBlock(x + dx, y + dy, z + dz)];
     return def.shape === 'cross' ? n.solid : n.opaque;

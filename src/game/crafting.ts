@@ -40,6 +40,8 @@ for (const [base, slab, stairs] of SLAB_OF) {
   RECIPES.push(shaped(['MMM'], { M: m }, slab, 6), shaped(['M  ', 'MM ', 'MMM'], { M: m }, stairs, 4));
 }
 RECIPES.push(
+  shaped([' I', 'I '], { I: Item.IRON_INGOT }, Item.SHEARS),
+  shaped(['WWW', 'PPP'], { W: Id.WOOL, P: '#planks' }, Item.BED),
   shaped(['PSP', 'PSP'], { P: '#planks', S: Item.STICK }, Id.FENCE, 3),
   shaped(['S S', 'SSS', 'S S'], { S: Item.STICK }, Id.LADDER, 3),
   shaped(['PP', 'PP', 'PP'], { P: '#planks' }, Item.DOOR, 3),

@@ -1,13 +1,13 @@
 // Item registry. Ids < 256 are BLOCK items (id == block id). Ids >= 256 are non-block items. Ids are STABLE: only append.
 import { BLOCKS } from '../world/blocks';
 
-export type ToolType = 'pickaxe' | 'axe' | 'shovel' | 'sword' | 'hoe';
+export type ToolType = 'pickaxe' | 'axe' | 'shovel' | 'sword' | 'hoe' | 'shears';
 export interface ToolDef { type: ToolType; tier: number; speed: number; durability: number; damage: number }
 export interface FoodDef { hunger: number; sat: number }
 export interface ItemDef { id: number; name: string; icon: string; maxStack: number; block?: number; tool?: ToolDef; food?: FoodDef }
 
 export const Item = { STICK: 256, COAL: 257, IRON_INGOT: 258, GOLD_INGOT: 259, DIAMOND: 260, REDSTONE: 261, LAPIS: 262, APPLE: 263, BREAD: 264, DOOR: 300, SEEDS: 301, WHEAT: 302,
-  RAW_BEEF: 303, COOKED_BEEF: 304, RAW_PORKCHOP: 305, COOKED_PORKCHOP: 306, RAW_MUTTON: 307, COOKED_MUTTON: 308, RAW_CHICKEN: 309, COOKED_CHICKEN: 310, LEATHER: 311, FEATHER: 312 } as const;
+  RAW_BEEF: 303, COOKED_BEEF: 304, RAW_PORKCHOP: 305, COOKED_PORKCHOP: 306, RAW_MUTTON: 307, COOKED_MUTTON: 308, RAW_CHICKEN: 309, COOKED_CHICKEN: 310, LEATHER: 311, FEATHER: 312, SHEARS: 313, BED: 314, EGG: 315 } as const;
 
 export const TOOL_BASE = 270;
 export const TOOL_TYPES: ToolType[] = ['pickaxe', 'axe', 'shovel', 'sword']; // order defines ids 270-289
@@ -20,7 +20,7 @@ export const TOOL_MATERIALS = [
   { key: 'golden', tier: 0, speed: 12, durability: 32, bonus: 0 },
   { key: 'diamond', tier: 3, speed: 8, durability: 1561, bonus: 3 },
 ] as const;
-const BASE_DAMAGE: Record<ToolType, number> = { pickaxe: 2, axe: 3, shovel: 1.5, sword: 4, hoe: 1 };
+const BASE_DAMAGE: Record<ToolType, number> = { pickaxe: 2, axe: 3, shovel: 1.5, sword: 4, hoe: 1, shears: 1 };
 export const toolId = (type: ToolType, material: number): number => (type === 'hoe' ? HOE_BASE + material : TOOL_BASE + material * 4 + TOOL_TYPES.indexOf(type));
 
 const ITEMS = new Map<number, ItemDef>();
@@ -41,7 +41,8 @@ plain(Item.RAW_BEEF, 'raw_beef', { food: { hunger: 3, sat: 1.8 } }); plain(Item.
 plain(Item.RAW_PORKCHOP, 'raw_porkchop', { food: { hunger: 3, sat: 1.8 } }); plain(Item.COOKED_PORKCHOP, 'cooked_porkchop', { food: { hunger: 8, sat: 12.8 } });
 plain(Item.RAW_MUTTON, 'raw_mutton', { food: { hunger: 2, sat: 1.2 } }); plain(Item.COOKED_MUTTON, 'cooked_mutton', { food: { hunger: 6, sat: 9.6 } });
 plain(Item.RAW_CHICKEN, 'raw_chicken', { food: { hunger: 2, sat: 1.2 } }); plain(Item.COOKED_CHICKEN, 'cooked_chicken', { food: { hunger: 6, sat: 7.2 } });
-plain(Item.LEATHER, 'leather'); plain(Item.FEATHER, 'feather');
+plain(Item.LEATHER, 'leather'); plain(Item.FEATHER, 'feather'); plain(Item.BED, 'bed'); plain(Item.EGG, 'egg');
+ITEMS.set(Item.SHEARS, { id: Item.SHEARS, name: 'shears', icon: 'item_shears', maxStack: 1, tool: { type: 'shears', tier: 0, speed: 1.5, durability: 238, damage: 1 } });
 plain(Item.DOOR, 'wooden_door'); plain(Item.SEEDS, 'wheat_seeds'); plain(Item.WHEAT, 'wheat');
 
 export function getItem(id: number): ItemDef | undefined {

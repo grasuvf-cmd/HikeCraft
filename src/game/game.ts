@@ -19,6 +19,9 @@ import { blockBoxes, boundsOf } from '../world/shapes';
 import { entityKey } from '../world/blockEntity';
 import { restoreEntities, serializeEntities, tickBlockEntities } from './entities';
 import { MobManager, MobSpawner } from './mobs/mobs';
+import { isNight, MORNING } from './sleep';
+import { DIR_VEC } from '../world/shapes';
+import { Item } from './items';
 import { MobRenderer } from '../render/mobRenderer';
 import { Hotbar } from '../ui/hotbar';
 import { Hud } from '../ui/hud';
@@ -33,6 +36,7 @@ export interface Shared {
   renderer: THREE.WebGLRenderer; input: Input; atlas: Atlas; hotbar: Hotbar; hud: Hud; mesher: Mesher;
   mats: { main: THREE.MeshBasicMaterial; water: THREE.MeshBasicMaterial; flat: THREE.MeshBasicMaterial };
   underwater: HTMLElement; hurt: HTMLElement; debug: HTMLElement; store: SaveStore | null;
+  toast(msg: string): void; fade(): void;
   hooks: { onDeath(): void };
 }
 type UiState = 'none' | ScreenKind | 'dead';
@@ -58,6 +62,7 @@ export class Game {
   private outline: THREE.LineSegments;
   private crack: THREE.Mesh;
   private spawn: { x: number; y: number; z: number };
+  bed: { x: number; y: number; z: number } | null = null;
   private tickState = new TickState();
   private sinceSave = 0; private sinceGc = 0; private saving = false; private saveFailed = false;
   private fpsAcc = 0; private frames = 0; private fps = 0;
@@ -87,7 +92,9 @@ export class Game {
     this.drops.restore(meta.drops);
     this.world.onPop = (id, x, y, z, meta) => { if (this.mode === 'survival') for (const d of rollDrops(id, null, Math.random, meta)) this.drops.spawn(x + 0.5, y + 0.4, z + 0.5, { id: d.id, n: d.n, dmg: 0 }); };
     this.world.onEntityRemoved = (e, x, y, z) => { if (this.mode === 'survival') for (const s of e.slots) if (s) this.drops.spawn(x + 0.5, y + 0.6, z + 0.5, s); };
+    this.bed = meta.bed;
     this.mobs.restore(meta.mobs);
+    this.mobs.onLay = (m) => { if (this.mode === 'survival') this.drops.spawn(m.x, m.y + 0.3, m.z, { id: Item.EGG, n: 1, dmg: 0 }); };
     this.mobRenderer = new MobRenderer(this.scene);
     this.mobs.onDeath = (m) => {
       if (this.mode !== 'survival') return;
@@ -139,9 +146,26 @@ export class Game {
     this.sh.hooks.onDeath();
   }
 
+  /** Sleeping in a bed (only at night): skips to morning and sets the respawn point. */
+  sleep(x: number, y: number, z: number): void {
+    if (!isNight(this.sky.time)) { this.sh.toast('You can only sleep at night'); return; }
+    let hx = x, hz = z;
+    if (this.world.getBlock(x, y, z) === Id.BED_FOOT) { const v = DIR_VEC[this.world.getMeta(x, y, z) & 3]; hx = x + v[0]; hz = z + v[2]; }
+    this.bed = { x: hx, y, z: hz };
+    this.sky.time = MORNING;
+    this.sh.fade();
+    this.sh.toast('Good morning! Your respawn point is set.');
+  }
+
   respawn(): void {
     this.vitals.reset();
-    this.player = Player.restore(this.world, { x: this.spawn.x, y: this.spawn.y, z: this.spawn.z, yaw: this.player.yaw, pitch: 0, flying: false });
+    let at = { x: this.spawn.x, y: this.spawn.y, z: this.spawn.z };
+    if (this.bed) {
+      const id = this.world.getBlock(this.bed.x, this.bed.y, this.bed.z);
+      if (id === Id.BED_HEAD || id === Id.BED_FOOT) at = { x: this.bed.x + 0.5, y: this.bed.y + 0.7, z: this.bed.z + 0.5 };
+      else { this.bed = null; this.sh.toast('Your bed was missing or blocked'); }
+    }
+    this.player = Player.restore(this.world, { x: at.x, y: at.y, z: at.z, yaw: this.player.yaw, pitch: 0, flying: false });
     this.interaction.mining = null;
     this.ui = 'none';
   }
@@ -155,7 +179,7 @@ export class Game {
     if (playing && this.ui === 'none') {
       const p = this.player, b = p.body;
       p.update(dt, input, this.world, { canFly: !survival, canSprint: !survival || this.vitals.hunger > 6 });
-      this.interaction.update(dt, input, p, this.world, { mode: this.mode, inv: this.inv, vitals: this.vitals, drops: this.drops, mobs: this.mobs, openContainer: (k, x, y, z) => this.openContainer(k, x, y, z) });
+      this.interaction.update(dt, input, p, this.world, { mode: this.mode, inv: this.inv, vitals: this.vitals, drops: this.drops, mobs: this.mobs, sleep: (x, y, z) => this.sleep(x, y, z), openContainer: (k, x, y, z) => this.openContainer(k, x, y, z) });
       if (survival) {
         const id = (dy: number) => this.world.getBlock(Math.floor(b.x), Math.floor(b.y + dy), Math.floor(b.z));
         const cactus = [[0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]].some(([ox, oz]) => [0.3, 1.2].some((dy) => this.world.getBlock(Math.floor(b.x + ox), Math.floor(b.y + dy), Math.floor(b.z + oz)) === Id.CACTUS));
@@ -235,7 +259,7 @@ export class Game {
       const v = this.vitals;
       this.meta = {
         ...this.meta, lastPlayed: Date.now(), player: this.player.state(), selected: this.interaction.selected, time: this.sky.time,
-        inventory: this.inv.serialize(), health: v.dead ? 20 : Math.max(1, v.health), hunger: v.hunger, saturation: v.saturation, spawn: this.spawn, drops: this.drops.serialize(), blockEntities: serializeEntities(this.world), mobs: this.mobs.serialize(),
+        inventory: this.inv.serialize(), health: v.dead ? 20 : Math.max(1, v.health), hunger: v.hunger, saturation: v.saturation, spawn: this.spawn, drops: this.drops.serialize(), blockEntities: serializeEntities(this.world), mobs: this.mobs.serialize(), bed: this.bed,
       };
       await store.saveAll(this.meta, recs);
       this.world.markWritten(recs);

@@ -8,7 +8,7 @@ export interface BlockDef {
   liquid?: boolean;    // swimmable, not targetable
   cullSame?: boolean;  // hide faces against the same block (water, lava)
   shape?: 'cube' | 'cross' | 'torch' | 'boxes';
-  boxKind?: 'slab' | 'stairs' | 'fence' | 'ladder' | 'door' | 'farmland'; // shape 'boxes': geometry + collision come from world/shapes.ts
+  boxKind?: 'slab' | 'stairs' | 'fence' | 'ladder' | 'door' | 'farmland' | 'bed'; // shape 'boxes': geometry + collision come from world/shapes.ts
   tall?: boolean;   // collision reaches 1.5 blocks high (fences)
   tick?: boolean;   // receives random ticks (growth, spreading, decay)
   stages?: number;  // crops: texture `${tex.side}_${meta}` per growth stage
@@ -71,6 +71,8 @@ export const BLOCKS: BlockDef[] = [
   { id: 71, name: 'sapling', opaque: false, solid: false, shape: 'cross', tick: true, tex: all('sapling') },
   { id: 72, name: 'farmland_wet', hidden: true, opaque: false, solid: true, shape: 'boxes', boxKind: 'farmland', tick: true, tex: { top: 'farmland_wet_top', bottom: 'dirt', side: 'dirt' } },
   cube(73, 'wool'),
+  { id: 74, name: 'bed_foot', hidden: true, opaque: false, solid: true, shape: 'boxes', boxKind: 'bed', tex: { top: 'bed_top_foot', bottom: 'planks', side: 'bed_side' } },
+  { id: 75, name: 'bed_head', hidden: true, opaque: false, solid: true, shape: 'boxes', boxKind: 'bed', tex: { top: 'bed_top_head', bottom: 'planks', side: 'bed_side' } },
   { id: 56, name: 'furnace_lit', hidden: true, opaque: true, solid: true, emit: 13, tex: { top: 'furnace_top', bottom: 'furnace_top', side: 'furnace_front_lit' } },
 ];
 
@@ -87,7 +89,7 @@ export const Id = {
   TORCH: 42, TORCH_PX: 43, TORCH_NX: 44, TORCH_PZ: 45, TORCH_NZ: 46, GLASS: 47, FURNACE: 48, CHEST: 49,
   IRON_BLOCK: 50, GOLD_BLOCK: 51, DIAMOND_BLOCK: 52, COAL_BLOCK: 53, REDSTONE_BLOCK: 54, LAPIS_BLOCK: 55, FURNACE_LIT: 56,
   PLANKS_SLAB: 57, COBBLESTONE_SLAB: 58, STONE_SLAB: 59, SANDSTONE_SLAB: 60, PLANKS_STAIRS: 61, COBBLESTONE_STAIRS: 62, STONE_STAIRS: 63, SANDSTONE_STAIRS: 64,
-  FENCE: 65, LADDER: 66, DOOR_LOWER: 67, DOOR_UPPER: 68, FARMLAND: 69, WHEAT: 70, SAPLING: 71, FARMLAND_WET: 72, WOOL: 73,
+  FENCE: 65, LADDER: 66, DOOR_LOWER: 67, DOOR_UPPER: 68, FARMLAND: 69, WHEAT: 70, SAPLING: 71, FARMLAND_WET: 72, WOOL: 73, BED_FOOT: 74, BED_HEAD: 75,
 } as const;
 
 export function blockTextureNames(): string[] {

@@ -13,16 +13,25 @@ export interface Mob {
   hp: number; state: MobState; timer: number; tx: number; tz: number;
   hurt: number; knock: number; death: number; jumpCd: number; stuck: number; lastX: number; lastZ: number;
   walk: number;      // animation phase
+  baby: boolean; age: number; scale: number;   // babies have negative age and grow up at 0
+  love: number; breedCd: number;               // seconds left in love mode / until it can breed again
+  sheared: boolean; eggT: number;
+  px: number; pz: number;                      // gentle push away from neighbours (set by the manager every frame)
 }
-export interface RawMob { t: string; x: number; y: number; z: number; yaw: number; hp: number }
+export interface RawMob { t: string; x: number; y: number; z: number; yaw: number; hp: number; a?: number; sh?: boolean }
+export const BABY_TIME = 1200, LOVE_TIME = 30, BREED_COOLDOWN = 300;
 
 const approach = (v: number, t: number, m: number) => v + Math.max(-m, Math.min(m, t - v));
 const angDiff = (a: number, b: number) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 
-export function makeMob(id: number, type: MobType, x: number, y: number, z: number, rnd: () => number, hp = type.hp, heading = rnd() * Math.PI * 2): Mob {
-  return { id, type, x, y, z, vx: 0, vy: 0, vz: 0, w: type.w, h: type.h, onGround: false, heading, hp, state: 'idle', timer: 1 + rnd() * 3, tx: x, tz: z,
-    hurt: 0, knock: 0, death: 0, jumpCd: 0, stuck: 0, lastX: x, lastZ: z, walk: 0 };
+export function makeMob(id: number, type: MobType, x: number, y: number, z: number, rnd: () => number, hp = type.hp, heading = rnd() * Math.PI * 2, babyAge = 0): Mob {
+  const baby = babyAge < 0, scale = baby ? 0.5 : 1;
+  return { id, type, x, y, z, vx: 0, vy: 0, vz: 0, w: type.w * scale, h: type.h * scale, onGround: false, heading, hp, state: 'idle', timer: 1 + rnd() * 3, tx: x, tz: z,
+    hurt: 0, knock: 0, death: 0, jumpCd: 0, stuck: 0, lastX: x, lastZ: z, walk: 0,
+    baby, age: baby ? babyAge : 0, scale, love: 0, breedCd: 0, sheared: false, eggT: 240 + rnd() * 360, px: 0, pz: 0 };
 }
+
+function growUp(m: Mob): void { m.baby = false; m.age = 0; m.scale = 1; m.w = m.type.w; m.h = m.type.h; }
 
 /** Is the ground one step ahead safe to walk on (not a cliff, not water or lava)? */
 export function safeAhead(world: World, m: Mob, dx: number, dz: number, inLiquid: boolean): boolean {
@@ -34,6 +43,14 @@ export function safeAhead(world: World, m: Mob, dx: number, dz: number, inLiquid
     if (def.solid) return cy >= feet - 2;
   }
   return false;
+}
+
+/** Safe to move in direction (dx,dz)? Checks the diagonal AND each axis on its own, so walking diagonally can't clip a pond or cliff corner. */
+export function safeDir(world: World, m: Mob, dx: number, dz: number, inLiquid: boolean): boolean {
+  if (!safeAhead(world, m, dx, dz, inLiquid)) return false;
+  if (Math.abs(dx) > 0.2 && !safeAhead(world, m, Math.sign(dx), 0, inLiquid)) return false;
+  if (Math.abs(dz) > 0.2 && !safeAhead(world, m, 0, Math.sign(dz), inLiquid)) return false;
+  return true;
 }
 
 function pickWander(m: Mob, rnd: () => number): void {
@@ -49,6 +66,8 @@ function pickFlee(m: Mob, fromX: number, fromZ: number, rnd: () => number): void
 
 export function updateMob(world: World, m: Mob, dt: number, rnd: () => number): void {
   m.hurt = Math.max(0, m.hurt - dt); m.knock = Math.max(0, m.knock - dt); m.jumpCd = Math.max(0, m.jumpCd - dt);
+  m.love = Math.max(0, m.love - dt); m.breedCd = Math.max(0, m.breedCd - dt);
+  if (m.baby) { m.age += dt; if (m.age >= 0) growUp(m); }
   const fx = Math.floor(m.x), fz = Math.floor(m.z);
   const inLiquid = !!BLOCKS[world.getBlock(fx, Math.floor(m.y + 0.2), fz)].liquid;
   const inLava = world.getBlock(fx, Math.floor(m.y + 0.2), fz) === Id.LAVA;
@@ -57,13 +76,20 @@ export function updateMob(world: World, m: Mob, dt: number, rnd: () => number): 
   if (m.state === 'dead') { m.death += dt; m.vx *= 0.9; m.vz *= 0.9; }
   else {
     m.timer -= dt;
-    if (m.state === 'idle') { if (m.timer <= 0) pickWander(m, rnd); }
+    if (m.state === 'idle') {
+      if (m.timer <= 0) {
+        const gx = Math.floor(m.x), gy = Math.floor(m.y) - 1, gz = Math.floor(m.z);
+        if (m.type.id === 'sheep' && m.sheared && m.onGround && rnd() < 0.5 && world.getBlock(gx, gy, gz) === Id.GRASS) { // graze: eats the grass, wool grows back
+          world.setBlock(gx, gy, gz, Id.DIRT); m.sheared = false; m.timer = 1.5;
+        } else pickWander(m, rnd);
+      }
+    }
     else {
       const dx = m.tx - m.x, dz = m.tz - m.z, d = Math.hypot(dx, dz);
       if (d < 0.5 || m.timer <= 0) { m.state = 'idle'; m.timer = 2 + rnd() * 4; }
       else { wantX = dx / d; wantZ = dz / d; speed = m.type.speed * (m.state === 'flee' ? 1.9 : 1); }
     }
-    if (speed > 0 && m.onGround && !safeAhead(world, m, wantX, wantZ, inLiquid)) { // would step off a cliff or into water: turn around instead
+    if (speed > 0 && m.onGround && !safeDir(world, m, wantX, wantZ, inLiquid)) { // would step off a cliff or into water: turn around instead
       speed = 0; wantX = wantZ = 0;
       if (m.state === 'flee') pickFlee(m, m.x + Math.sin(m.heading) * 3, m.z + Math.cos(m.heading) * 3, rnd); else { m.state = 'idle'; m.timer = 0.3 + rnd(); }
     }
@@ -71,7 +97,7 @@ export function updateMob(world: World, m: Mob, dt: number, rnd: () => number): 
     if (inLava) { m.hp -= 4 * dt * 2; if (m.hp <= 0 && (m.state as MobState) !== 'dead') { m.hp = 0; m.state = 'dead'; } }
   }
 
-  if (m.knock <= 0) { m.vx = approach(m.vx, wantX * speed, 25 * dt); m.vz = approach(m.vz, wantZ * speed, 25 * dt); }
+  if (m.knock <= 0) { m.vx = approach(m.vx, wantX * speed + m.px, 25 * dt); m.vz = approach(m.vz, wantZ * speed + m.pz, 25 * dt); }
   m.vy = Math.max(m.vy - 32 * dt, -60);
   if (inLiquid) m.vy = approach(m.vy, 2.2, 28 * dt); // float up and out
   const ox = m.x, oz = m.z;
@@ -92,25 +118,79 @@ export class MobManager {
   list: Mob[] = [];
   private nextId = 1;
   onDeath: ((m: Mob) => void) | null = null;
+  onLay: ((m: Mob) => void) | null = null;
+  onBreed: ((a: Mob, b: Mob, baby: Mob) => void) | null = null;
 
-  spawn(type: MobType, x: number, y: number, z: number, rnd: () => number = Math.random, hp?: number, heading?: number): Mob {
-    const m = makeMob(this.nextId++, type, x, y, z, rnd, hp, heading);
+  spawn(type: MobType, x: number, y: number, z: number, rnd: () => number = Math.random, hp?: number, heading?: number, babyAge = 0): Mob {
+    const m = makeMob(this.nextId++, type, x, y, z, rnd, hp, heading, babyAge);
     this.list.push(m);
     return m;
   }
 
   /** Simulates mobs near the player (others are frozen); removes the dead and the very distant. */
   update(world: World, dt: number, px: number, pz: number, rnd: () => number = Math.random, simRadius = 64, despawnRadius = 140): void {
+    this.separate(world, px, pz, simRadius);
+    this.breeding(rnd);
     for (let i = this.list.length - 1; i >= 0; i--) {
       const m = this.list[i];
       const d = Math.hypot(m.x - px, m.z - pz);
       if (d > despawnRadius) { this.list.splice(i, 1); continue; }
       if (d > simRadius || !world.chunkAt(Math.floor(m.x) >> 4, Math.floor(m.z) >> 4)) continue;
       updateMob(world, m, dt, rnd);
+      if (m.type.id === 'chicken' && !m.baby && m.state !== 'dead') { m.eggT -= dt; if (m.eggT <= 0) { this.onLay?.(m); m.eggT = 300 + rnd() * 300; } }
       if (m.state !== 'dead' && m.hp <= 0) this.kill(m);
       if (m.state === 'dead' && m.death > 0.7) this.list.splice(i, 1);
       else if (m.y < -20) this.list.splice(i, 1);
     }
+  }
+
+  /** Animals gently push each other apart instead of stacking up (only toward safe ground). */
+  private separate(world: World, px: number, pz: number, radius: number): void {
+    const L = this.list.filter((m) => m.state !== 'dead' && Math.hypot(m.x - px, m.z - pz) < radius);
+    for (const m of L) { m.px = 0; m.pz = 0; }
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+      const a = L[i], b = L[j], dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz), min = (a.w + b.w) * 0.5 * 0.9;
+      if (d >= min || Math.abs(a.y - b.y) > 1.2) continue;
+      const nx = d > 1e-4 ? dx / d : (i % 2 ? 1 : -1), nz = d > 1e-4 ? dz / d : 0, push = (1 - d / min) * 1.6;
+      a.px += nx * push; a.pz += nz * push; b.px -= nx * push; b.pz -= nz * push;
+    }
+    for (const m of L) { // never shove anyone off a ledge or into water
+      const l = Math.hypot(m.px, m.pz);
+      if (l > 1e-6 && !safeDir(world, m, m.px / l, m.pz / l, !!BLOCKS[world.getBlock(Math.floor(m.x), Math.floor(m.y + 0.2), Math.floor(m.z))].liquid)) { m.px = 0; m.pz = 0; }
+    }
+  }
+
+  /** Two adults of a kind in love walk toward each other and make a baby. */
+  private breeding(rnd: () => number): void {
+    const loving = this.list.filter((m) => m.love > 0 && m.state !== 'dead' && !m.baby);
+    for (const a of loving) {
+      let best: Mob | null = null, bd = 8;
+      for (const b of loving) { if (b === a || b.type !== a.type) continue; const d = Math.hypot(a.x - b.x, a.z - b.z); if (d < bd) { bd = d; best = b; } }
+      if (!best) continue;
+      if (bd < 1.4) {
+        if (a.id < best.id) {
+          const baby = this.spawn(a.type, (a.x + best.x) / 2, Math.max(a.y, best.y), (a.z + best.z) / 2, rnd, undefined, undefined, -BABY_TIME);
+          a.love = best.love = 0; a.breedCd = best.breedCd = BREED_COOLDOWN;
+          this.onBreed?.(a, best, baby);
+        }
+      } else if (a.state !== 'flee') { a.state = 'wander'; a.tx = best.x; a.tz = best.z; a.timer = 5; }
+    }
+  }
+
+  /** Feeding: an adult off cooldown goes into love mode; a baby grows up 10% faster. Returns true if the item was used. */
+  feed(m: Mob, itemId: number): boolean {
+    if (m.state === 'dead' || itemId !== m.type.breed) return false;
+    if (m.baby) { m.age += -m.age * 0.1; return true; }
+    if (m.breedCd > 0 || m.love > 0) return false;
+    m.love = LOVE_TIME;
+    return true;
+  }
+
+  /** Shears a sheep: returns how much wool it gave (0 if it can't be sheared). */
+  shear(m: Mob, rnd: () => number = Math.random): number {
+    if (m.type.id !== 'sheep' || m.baby || m.sheared || m.state === 'dead') return 0;
+    m.sheared = true;
+    return 1 + Math.floor(rnd() * 3);
   }
 
   private kill(m: Mob): void { m.state = 'dead'; m.hp = 0; m.death = 0; this.onDeath?.(m); }
@@ -146,9 +226,9 @@ export class MobManager {
     return best;
   }
 
-  serialize(): RawMob[] { return this.list.filter((m) => m.state !== 'dead').slice(0, 300).map((m) => ({ t: m.type.id, x: m.x, y: m.y, z: m.z, yaw: m.heading, hp: m.hp })); }
+  serialize(): RawMob[] { return this.list.filter((m) => m.state !== 'dead').slice(0, 300).map((m) => ({ t: m.type.id, x: m.x, y: m.y, z: m.z, yaw: m.heading, hp: m.hp, a: m.baby ? m.age : 0, sh: m.sheared })); }
   restore(raw: RawMob[], rnd: () => number = Math.random): void {
-    for (const r of raw) { const t = mobType(r.t); if (t) this.spawn(t, r.x, r.y, r.z, rnd, r.hp, r.yaw); }
+    for (const r of raw) { const t = mobType(r.t); if (t) { const m = this.spawn(t, r.x, r.y, r.z, rnd, r.hp, r.yaw, r.a && r.a < 0 ? r.a : 0); m.sheared = !!r.sh; } }
   }
 }
 
@@ -159,7 +239,8 @@ export function cleanMobs(raw: unknown): RawMob[] {
     const t = r && typeof r.t === 'string' ? mobType(r.t) : undefined;
     if (!t || ![r.x, r.y, r.z].every((v) => typeof v === 'number' && Number.isFinite(v)) || r.y < -10 || r.y > H + 10) continue;
     const hp = typeof r.hp === 'number' && Number.isFinite(r.hp) ? Math.max(1, Math.min(t.hp, r.hp)) : t.hp;
-    out.push({ t: t.id, x: r.x, y: r.y, z: r.z, yaw: typeof r.yaw === 'number' && Number.isFinite(r.yaw) ? r.yaw : 0, hp });
+    const a = typeof r.a === 'number' && Number.isFinite(r.a) && r.a < 0 ? Math.max(-BABY_TIME, r.a) : 0;
+    out.push({ t: t.id, x: r.x, y: r.y, z: r.z, yaw: typeof r.yaw === 'number' && Number.isFinite(r.yaw) ? r.yaw : 0, hp, a, sh: r.sh === true });
   }
   return out;
 }

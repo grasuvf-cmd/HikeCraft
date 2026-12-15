@@ -5,6 +5,7 @@
 //   slab:     bit0 = top half
 //   stairs:   bits0-1 = direction of the tall back (0:+x 1:-x 2:+z 3:-z), bit2 = upside down
 //   ladder:   bits0-1 = direction of the wall it is attached to
+//   bed:      bits0-1 = direction from the foot half toward the head half (both halves carry it)
 //   door:     bits0-1 = side the closed panel is on, bit2 = open   (both halves carry the same value)
 //   wheat:    0..7 growth stage;  leaves: bit0 = placed by a player (never decays)
 import { BLOCKS, Id } from './blocks';
@@ -29,6 +30,7 @@ const DOORS: Box[][] = [];
 for (let m = 0; m < 8; m++) DOORS.push([PANEL[(m & 4) ? OPEN_SIDE[m & 3] : m & 3]]);
 const LADDER: Box[][] = [[[14 / 16, 0, 0, 1, 1, 1]], [[0, 0, 0, 2 / 16, 1, 1]], [[0, 0, 14 / 16, 1, 1, 1]], [[0, 0, 0, 1, 1, 2 / 16]]];
 const FARMLAND: Box[] = [[0, 0, 0, 1, 15 / 16, 1]];
+const BED: Box[] = [[0, 0, 0, 1, 9 / 16, 1]];
 
 const connects = (id: number): boolean => id === Id.FENCE || (BLOCKS[id].opaque && BLOCKS[id].shape !== 'torch');
 
@@ -56,6 +58,7 @@ export function blockBoxes(r: Reader, id: number, meta: number, x: number, y: nu
     case 'door': return DOORS[meta & 7];
     case 'ladder': return LADDER[meta & 3];
     case 'farmland': return FARMLAND;
+    case 'bed': return BED;
     case 'fence': return fenceBoxes(r, x, y, z, collision);
   }
   return null;

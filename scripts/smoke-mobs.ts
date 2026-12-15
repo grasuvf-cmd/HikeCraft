@@ -4,8 +4,13 @@ import { Biome } from '../src/world/biomes';
 import { World } from '../src/world/world';
 import { Chunk, CHUNK_SIZE as S } from '../src/world/chunk';
 import { collides, stepBody, type Body } from '../src/game/physics';
-import { Item, getItem, allItemIds } from '../src/game/items';
+import { Item, getItem, allItemIds, toolId } from '../src/game/items';
+import { stackOf } from '../src/game/inventory';
+import { matchGrid } from '../src/game/crafting';
+import { isNight, MORNING } from '../src/game/sleep';
+import { BABY_TIME } from '../src/game/mobs/mobs';
 import { MOB_TYPES, mobType } from '../src/game/mobs/types';
+import { blockBoxes } from '../src/world/shapes';
 import { MobManager, MobSpawner, cleanMobs, findSpawnSpot, makeMob, safeAhead, updateMob } from '../src/game/mobs/mobs';
 import { SMELTS } from '../src/game/smelting';
 import { rollDrops } from '../src/world/blockProps';
@@ -29,6 +34,8 @@ function plain(n = 3, surface: number = Id.GRASS, biome: number = Biome.PLAINS):
 }
 const cow = mobType('cow')!, chicken = mobType('chicken')!, pig = mobType('pig')!, sheep = mobType('sheep')!;
 const sim = (w: World, m: ReturnType<typeof makeMob>, seconds: number, dt = 1 / 30) => { for (let i = 0; i < seconds / dt; i++) updateMob(w, m, dt, rnd); };
+
+const blockBoxesOf = (w0: World, id: number) => blockBoxes(w0, id, 0, 0, 0, 0)!;
 
 // ---- definitions ----
 check('4 mob types with parts, sane sizes and valid drops/biomes', MOB_TYPES.length === 4 && MOB_TYPES.every((t) => t.parts.length >= 5 && t.w > 0 && t.h > 0 && t.hp > 0 && t.speed > 0 && t.biomes.length > 0 && t.drops.every((d) => getItem(d.id) !== undefined && d.max >= d.min)));
@@ -149,6 +156,81 @@ check('v4 saves load with no mobs; v5 keeps them; future versions are refused', 
   const v5 = normalizeMeta({ ...newWorldMeta('x', 1), mobs: [{ t: 'cow', x: 1, y: 70, z: 1, yaw: 0, hp: 10 }] });
   let refused = false; try { normalizeMeta({ ...newWorldMeta('x', 1), version: FORMAT_VERSION + 1 }); } catch { refused = true; }
   return v4.mobs.length === 0 && v5.mobs.length === 1 && v5.version === FORMAT_VERSION && refused;
+})());
+
+// =================== Session 8b ===================
+// ---- breeding ----
+w = plain();
+let bm = new MobManager(); const born: number[] = []; bm.onBreed = (_a, _b, baby) => born.push(baby.id);
+let c1b = bm.spawn(cow, 24.5, 11, 24.5, rnd), c2b = bm.spawn(cow, 30.5, 11, 24.5, rnd);
+check('only the right food works: wheat for cows, seeds for chickens', bm.feed(c1b, Item.WHEAT) && !bm.feed(c2b, Item.SEEDS) && bm.feed(bm.spawn(chicken, 20, 11, 20, rnd), Item.SEEDS) && !bm.feed(bm.spawn(chicken, 21, 11, 20, rnd), Item.WHEAT));
+check('a fed adult is in love for 30 s; feeding it again does nothing', c1b.love === 30 && !bm.feed(c1b, Item.WHEAT));
+bm.feed(c2b, Item.WHEAT);
+for (let i = 0; i < 30 * 40 && born.length === 0; i++) bm.update(w, 1 / 30, 27, 24, rnd);
+check('two animals in love find each other and produce a baby', born.length === 1 && bm.list.length >= 5);
+const baby = bm.list.find((m) => m.id === born[0])!;
+check('the baby is half size, has a negative age, and the parents are on cooldown with love reset', baby.baby && baby.scale === 0.5 && baby.w === cow.w / 2 && baby.h === cow.h / 2 && Math.abs(baby.age + BABY_TIME) < 0.2 && c1b.love === 0 && c2b.love === 0 && c1b.breedCd > 290 && !bm.feed(c1b, Item.WHEAT));
+check('different species never breed with each other', (() => { const m2 = new MobManager(), b2: number[] = []; m2.onBreed = (_x, _y, z) => b2.push(z.id); const a = m2.spawn(cow, 24.5, 11, 24.5, rnd), p = m2.spawn(pig, 25.5, 11, 24.5, rnd); m2.feed(a, Item.WHEAT); m2.feed(p, Item.WHEAT); for (let i = 0; i < 300; i++) m2.update(w, 1 / 30, 24, 24, rnd); return b2.length === 0; })());
+check('love mode runs out if no partner shows up', (() => { const m2 = new MobManager(); const a = m2.spawn(cow, 24.5, 11, 24.5, rnd); m2.feed(a, Item.WHEAT); for (let i = 0; i < 31 * 30; i++) m2.update(w, 1 / 30, 24, 24, rnd); return a.love === 0 && m2.list.length === 1; })());
+const young = new MobManager().spawn(pig, 24.5, 11, 24.5, rnd, undefined, undefined, -1200);
+check('a baby grows up after 20 minutes into a full-size adult; feeding speeds it up by 10%', (() => { const mgr3 = new MobManager(); mgr3.list.push(young); const before = young.age; mgr3.feed(young, Item.WHEAT); const faster = young.age > before && Math.abs(young.age - before * 0.9) < 1e-6; young.age = -0.2; for (let i = 0; i < 30; i++) updateMob(w, young, 1 / 30, rnd); return faster && !young.baby && young.scale === 1 && young.w === pig.w && young.h === pig.h; })());
+check('babies are not fed into love, and cannot be sheared', (() => { const m2 = new MobManager(); const b = m2.spawn(sheep, 24.5, 11, 24.5, rnd, undefined, undefined, -500); return !(m2.feed(b, Item.WHEAT) && b.love > 0) && m2.shear(b) === 0 && !b.sheared; })());
+
+// ---- shearing and grazing ----
+w = plain();
+const shm = new MobManager(); const sh = shm.spawn(sheep, 24.5, 11, 24.5, rnd);
+const wool = shm.shear(sh, () => 0.99);
+check('shears take 1-3 wool once; a sheared sheep gives none', wool === 3 && sh.sheared && shm.shear(sh) === 0 && shm.shear(shm.spawn(cow, 5, 11, 5, rnd)) === 0);
+sh.timer = 0; sh.onGround = true; sh.y = 11;
+let grazed = false;
+for (let i = 0; i < 400 && !grazed; i++) { sh.state = 'idle'; sh.timer = 0; updateMob(w, sh, 1 / 30, rnd); grazed = !sh.sheared; }
+check('a sheared sheep grazes: eats the grass block under it (-> dirt) and regrows its wool', grazed && w.getBlock(24, 10, 24) === Id.DIRT && !sh.sheared);
+check('on bare stone a sheared sheep cannot regrow', (() => { const w2 = plain(3, Id.STONE); const s2 = makeMob(9, sheep, 24.5, 11, 24.5, rnd); s2.sheared = true; for (let i = 0; i < 600; i++) { s2.state = 'idle'; s2.timer = 0; s2.onGround = true; updateMob(w2, s2, 1 / 30, rnd); } return s2.sheared; })());
+
+// ---- eggs ----
+const eg = new MobManager(); let laid = 0; eg.onLay = () => { laid++; };
+const hen = eg.spawn(chicken, 24.5, 11, 24.5, rnd); hen.eggT = 1;
+for (let i = 0; i < 60; i++) eg.update(w, 1 / 30, 24, 24, rnd);
+check('a chicken lays an egg when its timer runs out, then waits 5-10 minutes; chicks and cows do not', laid === 1 && hen.eggT > 290 && (() => { const m2 = new MobManager(); let n = 0; m2.onLay = () => { n++; }; const ch = m2.spawn(chicken, 24.5, 11, 24.5, rnd, undefined, undefined, -100); ch.eggT = 0.1; const cw2 = m2.spawn(cow, 26.5, 11, 24.5, rnd); cw2.eggT = 0.1; for (let i = 0; i < 30; i++) m2.update(w, 1 / 30, 24, 24, rnd); return n === 0; })());
+
+// ---- animals do not stack on top of each other ----
+const sp2 = new MobManager(); const pile = Array.from({ length: 6 }, (_, i) => { const m = sp2.spawn(cow, 24.5 + i * 0.02, 11, 24.5, rnd); m.state = 'idle'; m.timer = 1e9; return m; });
+for (let i = 0; i < 30 * 6; i++) sp2.update(w, 1 / 30, 24, 24, rnd);
+check('six cows dropped on the same spot spread out', (() => { let minD = 99; for (let i = 0; i < pile.length; i++) for (let j = i + 1; j < pile.length; j++) minD = Math.min(minD, Math.hypot(pile[i].x - pile[j].x, pile[i].z - pile[j].z)); return minD > 0.55 && pile.every((m) => Math.abs(m.y - 11) < 0.05); })());
+
+// ---- save: baby age and sheared flag ----
+check('baby age and the sheared flag survive saving', (() => {
+  const a = new MobManager(); const sb = a.spawn(sheep, 5.5, 11, 5.5, rnd); sb.sheared = true; a.spawn(cow, 7.5, 11, 5.5, rnd, undefined, undefined, -777);
+  const raw = JSON.parse(JSON.stringify(a.serialize())); const b = new MobManager(); b.restore(cleanMobs(raw), rnd);
+  const sheep2 = b.list.find((m) => m.type.id === 'sheep')!, calf = b.list.find((m) => m.type.id === 'cow')!;
+  return sheep2.sheared && calf.baby && calf.age === -777 && calf.scale === 0.5 && calf.w === cow.w / 2;
+})());
+check('junk baby ages are ignored', cleanMobs([{ t: 'cow', x: 1, y: 70, z: 1, a: -999999 }, { t: 'cow', x: 1, y: 70, z: 1, a: 50 }, { t: 'cow', x: 1, y: 70, z: 1, a: 'x' }]).map((m) => m.a).join() === `${-BABY_TIME},0,0`);
+
+// ---- shears, bed, eggs: items + blocks ----
+check('shears: 238 durability, craftable from two iron ingots (either diagonal)', getItem(Item.SHEARS)!.tool!.type === 'shears' && getItem(Item.SHEARS)!.tool!.durability === 238 && matchGrid([null, stackOf(Item.IRON_INGOT), stackOf(Item.IRON_INGOT), null], 2)?.result.id === Item.SHEARS && matchGrid([stackOf(Item.IRON_INGOT), null, null, stackOf(Item.IRON_INGOT)], 2)?.result.id === Item.SHEARS);
+check('shears keep leaves; other tools do not', rollDrops(Id.LEAVES, getItem(Item.SHEARS)!.tool!)[0]?.id === Id.LEAVES && rollDrops(Id.LEAVES, getItem(toolId('sword', 4))!.tool!, () => 0.99).length === 0);
+check('bed recipe: 3 wool over 3 planks; old tool ids unchanged', matchGrid([stackOf(Id.WOOL), stackOf(Id.WOOL), stackOf(Id.WOOL), stackOf(Id.PLANKS), stackOf(Id.PLANKS), stackOf(Id.PLANKS), null, null, null], 3)?.result.id === Item.BED && toolId('pickaxe', 0) === 270 && toolId('hoe', 4) === 294);
+check('bed, egg are items; the two bed halves are hidden blocks 74/75', getItem(Item.BED) !== undefined && getItem(Item.EGG) !== undefined && !getItem(Id.BED_FOOT) && !getItem(Id.BED_HEAD) && Id.BED_FOOT === 74 && Id.BED_HEAD === 75);
+
+// ---- beds in the world ----
+w = plain();
+const bpops: number[][] = []; w.onPop = (id, x, y, z) => { bpops.push([id, x, y, z]); };
+w.setBlock(24, 11, 24, Id.BED_HEAD, 0); w.setBlock(23, 11, 24, Id.BED_FOOT, 0);   // foot at x=23, head at x=24 (direction +x)
+check('both bed halves stand on solid ground next to each other', w.getBlock(23, 11, 24) === Id.BED_FOOT && w.getBlock(24, 11, 24) === Id.BED_HEAD && w.supported(Id.BED_FOOT, 23, 11, 24, 0) && w.supported(Id.BED_HEAD, 24, 11, 24, 0) && !w.supported(Id.BED_FOOT, 23, 11, 24, 1));
+check('a bed is 9/16 high (walk onto it without jumping)', (() => { const b = blockBoxesOf(w, Id.BED_FOOT); return Math.abs(b[0][4] - 0.5625) < 1e-9; })());
+w.setBlock(24, 11, 24, Id.AIR);
+check('breaking one half pops the other (the foot drops the bed item)', w.getBlock(23, 11, 24) === Id.AIR && bpops.some((p) => p[0] === Id.BED_FOOT) && rollDrops(Id.BED_FOOT, null)[0].id === Item.BED && rollDrops(Id.BED_HEAD, null).length === 0);
+w.setBlock(30, 11, 24, Id.BED_HEAD, 0); w.setBlock(29, 11, 24, Id.BED_FOOT, 0); w.setBlock(30, 10, 24, Id.AIR);
+check('a bed with its floor removed pops too', w.getBlock(30, 11, 24) === Id.AIR);
+check('night is after sunset and before sunrise; sleeping wakes you in the morning', !isNight(0.1) && !isNight(0.25) && !isNight(0.5) && isNight(0.6) && isNight(0.75) && isNight(0.95) && !isNight(0.99) && MORNING < 0.1);
+
+// ---- save v6 ----
+check('v5 saves load with no bed; v6 keeps the bed; junk is dropped', (() => {
+  const v5 = normalizeMeta({ ...newWorldMeta('x', 1), version: 5, bed: { x: 1, y: 2, z: 3 } });
+  const v6 = normalizeMeta({ ...newWorldMeta('x', 1), bed: { x: 1, y: 70, z: 3 } });
+  const junk = normalizeMeta({ ...newWorldMeta('x', 1), bed: { x: 'a', y: 2, z: 3 } });
+  return v5.version === FORMAT_VERSION && v6.bed!.y === 70 && junk.bed === null && newWorldMeta('x', 1).bed === null;
 })());
 
 console.log(failed ? `\n${failed} FAILED` : '\nall mob tests passed');

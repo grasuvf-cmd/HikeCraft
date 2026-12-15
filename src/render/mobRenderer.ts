@@ -80,9 +80,11 @@ export class MobRenderer {
       const g = rig.group;
       g.position.set(m.x, m.y, m.z);
       g.rotation.y = m.heading;
+      g.scale.setScalar(m.scale);
       g.rotation.z = m.state === 'dead' ? Math.min(1, m.death / 0.35) * (Math.PI / 2) : 0; // topples over when it dies
       const swing = Math.sin(m.walk) * Math.min(1, Math.hypot(m.vx, m.vz) / 0.6) * 0.75;
       for (const { g: pg, part } of rig.pivots) {
+        pg.visible = !part.only || (part.only === 'sheared' ? m.sheared : !m.sheared);
         switch (part.anim) {
           case 'legA': pg.rotation.x = swing; break;
           case 'legB': pg.rotation.x = -swing; break;

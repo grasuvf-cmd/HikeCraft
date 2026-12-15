@@ -1,7 +1,7 @@
 // Original procedural pixel-art textures drawn to a canvas atlas (no external assets).
 import * as THREE from 'three';
 import { blockTextureNames } from '../world/blocks';
-import { itemIconNames, TOOL_MATERIALS, TOOL_TYPES, type ToolType } from '../game/items';
+import { itemIconNames, TOOL_MATERIALS, type ToolType } from '../game/items';
 import { TINTED, TINTS } from '../world/biomes';
 import type { UVRect } from './mesher';
 
@@ -92,14 +92,15 @@ const blob = (cx: number, cy: number, rx: number, ry: number): Pts => {
   return out;
 };
 const HANDLE: Tint = [118, 84, 44];
-const HEADS: Record<ToolType, { pts: Pts; handle: Pts }> = {
+type HeadType = Exclude<ToolType, 'shears'>;
+const HEADS: Record<HeadType, { pts: Pts; handle: Pts }> = {
   pickaxe: { handle: diag(3, 13, 9), pts: [[7, 3], [8, 2], [9, 2], [10, 2], [11, 3], [12, 4], [13, 5], [13, 6], [14, 7], [8, 3], [9, 3], [10, 3], [11, 4], [12, 5]] },
   axe: { handle: diag(3, 13, 9), pts: [[9, 2], [10, 2], [11, 2], [8, 3], [9, 3], [10, 3], [11, 3], [12, 3], [9, 4], [10, 4], [11, 4], [12, 4], [10, 5], [11, 5]] },
   shovel: { handle: diag(2, 14, 10), pts: [[11, 2], [12, 2], [10, 3], [11, 3], [12, 3], [13, 3], [10, 4], [11, 4], [12, 4], [13, 4], [11, 5], [12, 5]] },
   hoe: { handle: diag(3, 13, 9), pts: [[8, 2], [9, 2], [10, 2], [11, 2], [12, 2], [8, 3], [12, 3]] },
   sword: { handle: [[3, 13], [4, 12]], pts: [...diag(5, 11, 9), ...diag(6, 11, 9), [3, 10], [4, 11], [5, 12], [6, 13]] },
 };
-const toolIcon = (type: ToolType, head: Tint): Painter => layered([{ pts: HEADS[type].handle, col: HANDLE }, { pts: HEADS[type].pts, col: head, amt: 10 }]);
+const toolIcon = (type: HeadType, head: Tint): Painter => layered([{ pts: HEADS[type].handle, col: HANDLE }, { pts: HEADS[type].pts, col: head, amt: 10 }]);
 const ingot = (col: Tint): Painter => layered([
   { pts: rows([[6, 6, 13]]), col: sc(col, 1.15) }, { pts: rows([[7, 5, 12], [8, 4, 11]]), col }, { pts: rows([[9, 3, 10], [10, 3, 10]]), col: sc(col, 0.72) },
 ]);
@@ -114,7 +115,7 @@ const ITEM_PAINTERS: Record<string, Painter> = {
   item_apple: layered([{ pts: blob(8, 9, 5, 5), col: [200, 30, 30], amt: 14 }, { pts: [[6, 7], [7, 7]], col: [250, 150, 140] }, { pts: [[8, 3], [8, 4], [8, 5]], col: HANDLE }, { pts: [[9, 3], [10, 3], [10, 4]], col: [60, 150, 50] }]),
   item_bread: layered([{ pts: blob(8, 9, 6, 3.5), col: [190, 140, 70], amt: 10 }, { pts: rows([[7, 4, 11]]), col: [150, 100, 45] }, { pts: [[6, 8], [9, 8]], col: [230, 190, 120] }]),
 };
-TOOL_MATERIALS.forEach((m, mi) => { for (const t of [...TOOL_TYPES, 'hoe' as ToolType]) ITEM_PAINTERS[`item_${m.key}_${t}`] = toolIcon(t, MATERIAL_COLORS[mi]); });
+TOOL_MATERIALS.forEach((m, mi) => { for (const t of ['pickaxe', 'axe', 'shovel', 'sword', 'hoe'] as HeadType[]) ITEM_PAINTERS[`item_${m.key}_${t}`] = toolIcon(t, MATERIAL_COLORS[mi]); });
 const wheatStage = (stage: number): Painter => (x, y, r) => {
   if (![1, 4, 7, 10, 13].includes(x) && ![2, 5, 8, 11, 14].includes(x)) return CLEAR;
   const h = 3 + stage * 1.7 + (cellHash(x, 5) * 2 - 1);
@@ -150,6 +151,12 @@ Object.assign(PAINTERS, ITEM_PAINTERS, {
   item_raw_chicken: meat([240, 196, 174], [252, 226, 210], [236, 232, 220]), item_cooked_chicken: meat([206, 144, 70], [150, 96, 44], [236, 232, 220]),
   item_leather: layered([{ pts: rows([[4, 4, 11], [5, 3, 12], [6, 3, 12], [7, 3, 12], [8, 3, 12], [9, 3, 12], [10, 3, 12], [11, 4, 11]]), col: [150, 96, 54], amt: 12 }, { pts: [[5, 5], [5, 9], [10, 5], [10, 9], [7, 7], [8, 8]], col: [108, 66, 36] }]),
   item_feather: layered([{ pts: diag(3, 13, 10), col: [220, 218, 210] }, { pts: [...diag(5, 13, 8), ...diag(4, 11, 7)], col: [246, 244, 238], amt: 6 }, { pts: [[11, 4], [12, 3], [12, 5]], col: [200, 198, 190] }]),
+  bed_top_foot: (x: number, y: number, r: () => number) => noisy([164, 58, 56], 7, r, x === 0 || x === 15 || y === 15 ? -26 : (x + y) % 5 === 0 ? 10 : 0),
+  bed_top_head: (x: number, y: number, r: () => number) => (y < 7 ? noisy([238, 232, 216], 6, r, x === 0 || x === 15 || y === 0 ? -22 : 0) : noisy([164, 58, 56], 7, r, x === 0 || x === 15 ? -26 : (x + y) % 5 === 0 ? 10 : 0)),
+  bed_side: (x: number, y: number, r: () => number) => (y < 6 ? noisy([164, 58, 56], 7, r, y === 5 ? -20 : 0) : noisy([158, 122, 72], 7, r, y === 6 ? -26 : 0)),
+  item_shears: layered([{ pts: diag(4, 12, 8), col: [208, 210, 216], amt: 6 }, { pts: Array.from({ length: 8 }, (_, i) => [4 + i, 4 + i] as [number, number]), col: [176, 178, 186], amt: 6 }, { pts: [[2, 13], [3, 14], [2, 14], [3, 13], [2, 3], [3, 2], [2, 2], [3, 3]], col: [190, 62, 50], amt: 8 }]),
+  item_bed: layered([{ pts: rows([[5, 2, 5], [6, 2, 5]]), col: [238, 232, 216], amt: 5 }, { pts: rows([[5, 6, 13], [6, 6, 13], [7, 2, 13], [8, 2, 13]]), col: [164, 58, 56], amt: 8 }, { pts: rows([[9, 2, 3], [9, 12, 13], [10, 2, 3], [10, 12, 13]]), col: [120, 88, 48], amt: 5 }]),
+  item_egg: layered([{ pts: blob(8, 9, 4, 5), col: [238, 228, 204], amt: 7 }, { pts: [[7, 7], [9, 10], [6, 11], [10, 8]], col: [200, 176, 140], amt: 5 }]),
   iron_block: bevel([222, 222, 222], 28), gold_block: bevel([250, 224, 70], 34), diamond_block: bevel([98, 222, 214], 36),
   coal_block: bevel([28, 28, 30], 14), redstone_block: bevel([172, 22, 22], 34), lapis_block: bevel([40, 82, 182], 30),
   crafting_table_top: (x: number, y: number, r: () => number) => noisy([150, 112, 62], 6, r, x % 5 === 0 || y % 5 === 0 ? -35 : 0),

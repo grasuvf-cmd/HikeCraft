@@ -29,6 +29,8 @@ async function main(): Promise<void> {
       water: makeLitMaterial(atlas, { transparent: true, opacity: 0.72, depthWrite: false }),
       flat: makeFlatMaterial(atlas),
     },
+    toast: (msg: string) => { const t = document.getElementById('toast')!; t.textContent = msg; t.style.opacity = '1'; clearTimeout((t as unknown as { _t: number })._t); (t as unknown as { _t: number })._t = window.setTimeout(() => { t.style.opacity = '0'; }, 2400); },
+    fade: () => { const f = document.getElementById('fade')!; f.style.opacity = '1'; setTimeout(() => { f.style.opacity = '0'; }, 450); },
     underwater: document.getElementById('underwater')!, hurt: document.getElementById('hurt')!, debug: document.getElementById('debug')!,
     input: new Input(renderer.domElement, (locked) => {
       if (!game) return;

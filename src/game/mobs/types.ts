@@ -12,6 +12,7 @@ export interface PartDef {
   pos: [number, number, number];     // centre of the box at rest
   pivot?: [number, number, number];  // joint the part swings around (defaults to its centre)
   anim?: Anim;
+  only?: 'woolly' | 'sheared'; // drawn only while the sheep has / lacks its wool
   /** Colour of pixel (x, y) in 0..15 of face 0..5 (+x, -x, +y, -y, +z front, -z back). */
   paint: (face: number, x: number, y: number, r: () => number) => RGB;
 }
@@ -22,6 +23,7 @@ export interface MobType {
   weight: number; group: [number, number];
   biomes: number[]; surfaces: number[];
   drops: DropDef[];
+  breed: number;   // item that puts adults in love / speeds up babies
   parts: PartDef[];
 }
 
@@ -60,7 +62,8 @@ const PIG_PARTS: PartDef[] = [
 const WOOL: RGB = [238, 232, 216], FACE: RGB = [196, 164, 138];
 const sheepWool = (_f: number, x: number, y: number, r: () => number): RGB => (hash(x >> 1, y >> 1, 3) < 0.25 ? jit([222, 216, 198], 6, r) : jit(WOOL, 9, r));
 const SHEEP_PARTS: PartDef[] = [
-  { name: 'wool', size: [0.82, 0.76, 1.0], pos: [0, 0.98, 0], paint: sheepWool },
+  { name: 'wool', size: [0.82, 0.76, 1.0], pos: [0, 0.98, 0], only: 'woolly', paint: sheepWool },
+  { name: 'skin', size: [0.66, 0.6, 0.88], pos: [0, 0.94, 0], only: 'sheared', paint: (f, x, y, r) => (hash(x >> 2, y >> 2, f) < 0.2 ? jit([204, 160, 138], 6, r) : jit([222, 182, 160], 8, r)) },
   { name: 'head', size: [0.44, 0.46, 0.46], pos: [0, 1.12, 0.72], pivot: [0, 1.0, 0.5], anim: 'head', paint: (f, x, y, r) => (f === 4 ? ((y === 5 && (x === 3 || x === 12)) ? DARK : jit(FACE, 6, r)) : f === 2 ? jit(WOOL, 6, r) : jit(FACE, 8, r)) },
   ...([[0.24, 0.32, 'legA'], [-0.24, 0.32, 'legB'], [0.24, -0.32, 'legB'], [-0.24, -0.32, 'legA']] as [number, number, Anim][]).map(([x, z, a], i): PartDef => ({
     name: `leg${i}`, size: [0.2, 0.55, 0.2], pos: [x, 0.275, z], pivot: [x, 0.55, z], anim: a, paint: solid([178, 150, 128], 8),
@@ -83,12 +86,12 @@ const CHICKEN_PARTS: PartDef[] = [
 const B = Biome;
 export const MOB_TYPES: MobType[] = [
   { id: 'cow', name: 'Cow', w: 0.9, h: 1.4, hp: 10, speed: 1.0, weight: 8, group: [2, 4], biomes: [B.PLAINS, B.FOREST, B.TAIGA, B.SAVANNA, B.SNOWY, B.MOUNTAINS], surfaces: [Id.GRASS, Id.SNOW],
-    drops: [{ id: Item.LEATHER, min: 0, max: 2 }, { id: Item.RAW_BEEF, min: 1, max: 3 }], parts: COW_PARTS },
+    drops: [{ id: Item.LEATHER, min: 0, max: 2 }, { id: Item.RAW_BEEF, min: 1, max: 3 }], breed: Item.WHEAT, parts: COW_PARTS },
   { id: 'pig', name: 'Pig', w: 0.85, h: 0.9, hp: 10, speed: 1.2, weight: 10, group: [2, 3], biomes: [B.PLAINS, B.FOREST, B.JUNGLE, B.SWAMP], surfaces: [Id.GRASS],
-    drops: [{ id: Item.RAW_PORKCHOP, min: 1, max: 3 }], parts: PIG_PARTS },
+    drops: [{ id: Item.RAW_PORKCHOP, min: 1, max: 3 }], breed: Item.WHEAT, parts: PIG_PARTS },
   { id: 'sheep', name: 'Sheep', w: 0.9, h: 1.3, hp: 8, speed: 1.1, weight: 12, group: [2, 4], biomes: [B.PLAINS, B.FOREST, B.TAIGA, B.MOUNTAINS, B.SNOWY], surfaces: [Id.GRASS, Id.SNOW],
-    drops: [{ id: Id.WOOL, min: 1, max: 1 }, { id: Item.RAW_MUTTON, min: 1, max: 2 }], parts: SHEEP_PARTS },
+    drops: [{ id: Id.WOOL, min: 1, max: 1 }, { id: Item.RAW_MUTTON, min: 1, max: 2 }], breed: Item.WHEAT, parts: SHEEP_PARTS },
   { id: 'chicken', name: 'Chicken', w: 0.4, h: 0.7, hp: 4, speed: 1.4, weight: 10, group: [2, 4], biomes: [B.PLAINS, B.FOREST, B.JUNGLE, B.SAVANNA, B.TAIGA], surfaces: [Id.GRASS],
-    drops: [{ id: Item.FEATHER, min: 0, max: 2 }, { id: Item.RAW_CHICKEN, min: 1, max: 1 }], parts: CHICKEN_PARTS },
+    drops: [{ id: Item.FEATHER, min: 0, max: 2 }, { id: Item.RAW_CHICKEN, min: 1, max: 1 }], breed: Item.SEEDS, parts: CHICKEN_PARTS },
 ];
 export const mobType = (id: string): MobType | undefined => MOB_TYPES.find((t) => t.id === id);

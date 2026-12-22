@@ -1,4 +1,4 @@
-import { isValidItem, maxStack } from './items';
+import { getItem, isValidItem, maxStack } from './items';
 
 export interface Stack { id: number; n: number; dmg: number }
 export type RawStack = [number, number, number];
@@ -9,6 +9,8 @@ export const stackOf = (id: number, n = 1, dmg = 0): Stack => ({ id, n, dmg });
 
 export class Inventory {
   slots: (Stack | null)[] = Array.from({ length: INV_SIZE }, () => null);
+  /** Worn armor: [helmet, chestplate, leggings, boots]. Saved with the inventory. */
+  armor: (Stack | null)[] = [null, null, null, null];
 
   get(i: number): Stack | null { return this.slots[i]; }
   set(i: number, s: Stack | null): void { this.slots[i] = s && s.n > 0 ? s : null; }
@@ -31,11 +33,16 @@ export class Inventory {
   }
 
   total(id: number): number { let t = 0; for (const s of this.slots) if (s && s.id === id) t += s.n; return t; }
-  clear(): Stack[] { const all = this.slots.filter((s): s is Stack => !!s); this.slots = this.slots.map(() => null); return all; }
+  clear(): Stack[] { const all = [...this.slots, ...this.armor].filter((s): s is Stack => !!s); this.slots = this.slots.map(() => null); this.armor = [null, null, null, null]; return all; }
 
   serialize(): (RawStack | null)[] { return this.slots.map((s) => (s ? [s.id, s.n, s.dmg] : null)); }
-  static restore(raw: unknown): Inventory {
+  serializeArmor(): (RawStack | null)[] { return this.armor.map((s) => (s ? [s.id, 1, s.dmg] : null)); }
+  static restore(raw: unknown, armorRaw?: unknown): Inventory {
     const inv = new Inventory();
+    if (Array.isArray(armorRaw)) for (let i = 0; i < 4; i++) {
+      const r = armorRaw[i];
+      if (Array.isArray(r) && isValidItem(r[0]) && getItem(r[0])?.armor?.slot === i) inv.armor[i] = { id: r[0], n: 1, dmg: Number.isInteger(r[2]) && r[2] > 0 ? r[2] : 0 };
+    }
     if (!Array.isArray(raw)) return inv;
     for (let i = 0; i < INV_SIZE; i++) {
       const r = raw[i];

@@ -1,6 +1,6 @@
 // Recipe data + grid matching. Pure. Grids are row-major arrays (2x2 = 4 cells, 3x3 = 9 cells).
 import { Id } from '../world/blocks';
-import { Item, TOOL_MATERIALS, toolId } from './items';
+import { Item, TOOL_MATERIALS, toolId, armorId } from './items';
 import type { Stack } from './inventory';
 
 type Ing = number | string | null; // item id, '#tag', or empty
@@ -47,6 +47,11 @@ RECIPES.push(
   shaped(['PP', 'PP', 'PP'], { P: '#planks' }, Item.DOOR, 3),
   shaped(['WWW'], { W: Item.WHEAT }, Item.BREAD),
 );
+const ARMOR_INPUT: (number | string)[] = [Item.LEATHER, Item.IRON_INGOT, Item.GOLD_INGOT, Item.DIAMOND];
+ARMOR_INPUT.forEach((m, mi) => {
+  const k = { M: m };
+  RECIPES.push(shaped(['MMM', 'M M'], k, armorId(mi, 0)), shaped(['M M', 'MMM', 'MMM'], k, armorId(mi, 1)), shaped(['MMM', 'M M', 'M M'], k, armorId(mi, 2)), shaped(['M M', 'M M'], k, armorId(mi, 3)));
+});
 const HEAD = ['#planks', Id.COBBLESTONE, Item.IRON_INGOT, Item.GOLD_INGOT, Item.DIAMOND];
 TOOL_MATERIALS.forEach((_, mi) => {
   const key = { M: HEAD[mi], S: Item.STICK };

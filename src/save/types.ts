@@ -1,19 +1,19 @@
 import { DEFAULT_HOTBAR } from '../world/blocks';
 
-import { isValidItem, maxStack } from '../game/items';
+import { getItem, isValidItem, maxStack } from '../game/items';
 import { INV_SIZE, type RawStack } from '../game/inventory';
 import { cleanEntities, type RawEntity } from '../game/entities';
 import { cleanMobs, type RawMob } from '../game/mobs/mobs';
 
-/** Bump when the save layout changes and add a migration in normalizeMeta. v2 = survival: mode, inventory, vitals, spawn, drops. v3 = block entities (chests, furnaces). v6 = baby age + sheared flag on mobs, and the bed respawn point. v5 = mobs (animals) saved with the world. v4 = per-block metadata in saved chunks (optional `meta`; older chunks simply have none). */
-export const FORMAT_VERSION = 6;
+/** Bump when the save layout changes and add a migration in normalizeMeta. v2 = survival: mode, inventory, vitals, spawn, drops. v3 = block entities (chests, furnaces). v7 = worn armor. v6 = baby age + sheared flag on mobs, and the bed respawn point. v5 = mobs (animals) saved with the world. v4 = per-block metadata in saved chunks (optional `meta`; older chunks simply have none). */
+export const FORMAT_VERSION = 7;
 
 export type GameMode = 'survival' | 'creative';
 export interface PlayerState { x: number; y: number; z: number; yaw: number; pitch: number; flying: boolean }
 export interface WorldMeta {
   version: number; id: string; name: string; seed: number; created: number; lastPlayed: number;
   mode: GameMode; player: PlayerState | null; selected: number; time: number;
-  inventory: (RawStack | null)[]; health: number; hunger: number; saturation: number;
+  inventory: (RawStack | null)[]; armor: (RawStack | null)[]; health: number; hunger: number; saturation: number;
   spawn: { x: number; y: number; z: number } | null;
   drops: number[][]; // [x, y, z, itemId, count, damage, ageSeconds]
   blockEntities: RawEntity[];
@@ -40,7 +40,7 @@ export function newWorldMeta(name: string, seed: number, mode: GameMode = 'survi
   const now = Date.now();
   const inventory = emptyInv();
   if (mode === 'creative') DEFAULT_HOTBAR.forEach((id, i) => { inventory[i] = [id, 1, 0]; });
-  return { version: FORMAT_VERSION, id: newId(), name: name.trim().slice(0, 64) || 'New World', seed: seed | 0, created: now, lastPlayed: now, mode, player: null, selected: 0, time: 0.1, inventory, health: 20, hunger: 20, saturation: 5, spawn: null, drops: [], blockEntities: [], mobs: [], bed: null };
+  return { version: FORMAT_VERSION, id: newId(), name: name.trim().slice(0, 64) || 'New World', seed: seed | 0, created: now, lastPlayed: now, mode, player: null, selected: 0, time: 0.1, inventory, armor: [null, null, null, null], health: 20, hunger: 20, saturation: 5, spawn: null, drops: [], blockEntities: [], mobs: [], bed: null };
 }
 
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -53,6 +53,13 @@ function cleanInventory(raw: unknown): (RawStack | null)[] {
     const r = raw[i];
     if (Array.isArray(r) && isValidItem(r[0]) && Number.isInteger(r[1]) && r[1] >= 1 && r[1] <= maxStack(r[0])) out[i] = [r[0], r[1], Number.isInteger(r[2]) && r[2] > 0 ? r[2] : 0];
   }
+  return out;
+}
+
+function cleanArmor(raw: unknown): (RawStack | null)[] {
+  const out: (RawStack | null)[] = [null, null, null, null];
+  if (!Array.isArray(raw)) return out;
+  for (let i = 0; i < 4; i++) { const r = raw[i]; if (Array.isArray(r) && isValidItem(r[0]) && getItem(r[0])?.armor?.slot === i) out[i] = [r[0], 1, Number.isInteger(r[2]) && r[2] > 0 ? r[2] : 0]; }
   return out;
 }
 
@@ -78,7 +85,7 @@ export function normalizeMeta(raw: unknown): WorldMeta {
     const hb = o.hotbar;
     const ids = Array.isArray(hb) && hb.length === 9 && hb.every((v) => isValidItem(v)) ? (hb as number[]) : DEFAULT_HOTBAR;
     ids.forEach((id, i) => { inventory[i] = [id, 1, 0]; });
-    return { ...base, mode: 'creative', inventory, health: 20, hunger: 20, saturation: 5, spawn: null, drops: [], blockEntities: [], mobs: [], bed: null };
+    return { ...base, mode: 'creative', inventory, armor: [null, null, null, null], health: 20, hunger: 20, saturation: 5, spawn: null, drops: [], blockEntities: [], mobs: [], bed: null };
   }
 
   const sp = o.spawn as Record<string, unknown> | null;
@@ -88,7 +95,7 @@ export function normalizeMeta(raw: unknown): WorldMeta {
     if (Array.isArray(d) && d.length >= 7 && d.slice(0, 7).every((v) => typeof v === 'number' && Number.isFinite(v)) && isValidItem(d[3]) && Number.isInteger(d[4]) && d[4] >= 1 && d[4] <= maxStack(d[3])) drops.push(d.slice(0, 7));
   }
   return {
-    ...base, mode: o.mode === 'survival' ? 'survival' : 'creative', inventory: cleanInventory(o.inventory),
+    ...base, mode: o.mode === 'survival' ? 'survival' : 'creative', inventory: cleanInventory(o.inventory), armor: cleanArmor(o.armor),
     health: clamp(num(o.health, 20), 1, 20), hunger: clamp(num(o.hunger, 20), 0, 20), saturation: clamp(num(o.saturation, 5), 0, 20), spawn, drops,
     blockEntities: ver >= 3 ? cleanEntities(o.blockEntities) : [],
     mobs: ver >= 5 ? cleanMobs(o.mobs) : [],

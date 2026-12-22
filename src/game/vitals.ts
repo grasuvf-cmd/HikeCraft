@@ -3,7 +3,7 @@ export interface VitalsInput {
   onGround: boolean; y: number; flying: boolean; inLiquid: boolean; headInWater: boolean; inLava: boolean; touchingCactus: boolean;
   sprinting: boolean; moved: number; jumped: boolean;
 }
-export type DamageKind = 'fall' | 'drown' | 'lava' | 'cactus' | 'starve' | 'void';
+export type DamageKind = 'fall' | 'drown' | 'lava' | 'cactus' | 'starve' | 'void' | 'mob';
 
 export class Vitals {
   health = 20; hunger = 20; saturation = 5; air = 15;

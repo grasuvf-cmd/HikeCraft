@@ -17,6 +17,7 @@ export class Player {
   flying = false;
   // per-frame facts for survival logic
   jumped = false; sprinting = false; moved = 0; onLadder = false;
+  knock = 0;
 
   constructor(x: number, y: number, z: number) {
     this.body = { x, y, z, vx: 0, vy: 0, vz: 0, onGround: false };
@@ -91,14 +92,20 @@ export class Player {
     } else {
       const speed = sprint ? 5.6 : 4.3;
       const a = (b.onGround ? 60 : 14) * dt;
-      b.vx = approach(b.vx, mx * speed, a);
-      b.vz = approach(b.vz, mz * speed, a);
+      if (this.knock > 0) this.knock -= dt; // being knocked back: no steering for a moment
+      else { b.vx = approach(b.vx, mx * speed, a); b.vz = approach(b.vz, mz * speed, a); }
       b.vy = Math.max(b.vy - GRAVITY * dt, -TERMINAL);
       if (k.has('Space') && b.onGround) { b.vy = JUMP; this.jumped = true; }
     }
     stepBody(world, b, dt);
     this.moved = Math.hypot(b.x - x0, b.z - z0);
     if (b.y < -20) { b.y = CHUNK_HEIGHT; b.vy = 0; } // fell out of the world: reset above it
+  }
+
+  /** Shoved away from a point (a creature hit us). */
+  applyKnock(fromX: number, fromZ: number, strength = 6): void {
+    const b = this.body, dx = b.x - fromX, dz = b.z - fromZ, l = Math.hypot(dx, dz) || 1;
+    b.vx = (dx / l) * strength; b.vz = (dz / l) * strength; b.vy = Math.max(b.vy, 4.5); this.knock = 0.3;
   }
 
   eye(): [number, number, number] { return [this.body.x, this.body.y + EYE_HEIGHT, this.body.z]; }

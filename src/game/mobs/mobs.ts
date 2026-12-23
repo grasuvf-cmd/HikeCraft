@@ -3,9 +3,9 @@ import { BLOCKS, Id } from '../../world/blocks';
 import type { World } from '../../world/world';
 import { CHUNK_SIZE as S, CHUNK_HEIGHT as H } from '../../world/chunk';
 import { stepBody } from '../physics';
-import { MOB_TYPES, mobType, type MobType } from './types';
+import { HOSTILE_TYPES, PASSIVE_TYPES, mobType, type MobType } from './types';
 
-export type MobState = 'idle' | 'wander' | 'flee' | 'dead';
+export type MobState = 'idle' | 'wander' | 'flee' | 'chase' | 'dead';
 export interface Mob {
   id: number; type: MobType;
   x: number; y: number; z: number; vx: number; vy: number; vz: number; w: number; h: number; onGround: boolean; // a physics Body
@@ -16,6 +16,7 @@ export interface Mob {
   baby: boolean; age: number; scale: number;   // babies have negative age and grow up at 0
   love: number; breedCd: number;               // seconds left in love mode / until it can breed again
   sheared: boolean; eggT: number;
+  atkCd: number;
   px: number; pz: number;                      // gentle push away from neighbours (set by the manager every frame)
 }
 export interface RawMob { t: string; x: number; y: number; z: number; yaw: number; hp: number; a?: number; sh?: boolean }
@@ -28,28 +29,28 @@ export function makeMob(id: number, type: MobType, x: number, y: number, z: numb
   const baby = babyAge < 0, scale = baby ? 0.5 : 1;
   return { id, type, x, y, z, vx: 0, vy: 0, vz: 0, w: type.w * scale, h: type.h * scale, onGround: false, heading, hp, state: 'idle', timer: 1 + rnd() * 3, tx: x, tz: z,
     hurt: 0, knock: 0, death: 0, jumpCd: 0, stuck: 0, lastX: x, lastZ: z, walk: 0,
-    baby, age: baby ? babyAge : 0, scale, love: 0, breedCd: 0, sheared: false, eggT: 240 + rnd() * 360, px: 0, pz: 0 };
+    baby, age: baby ? babyAge : 0, scale, love: 0, breedCd: 0, sheared: false, eggT: 240 + rnd() * 360, px: 0, pz: 0, atkCd: 0.5 };
 }
 
 function growUp(m: Mob): void { m.baby = false; m.age = 0; m.scale = 1; m.w = m.type.w; m.h = m.type.h; }
 
 /** Is the ground one step ahead safe to walk on (not a cliff, not water or lava)? */
-export function safeAhead(world: World, m: Mob, dx: number, dz: number, inLiquid: boolean): boolean {
+export function safeAhead(world: World, m: Mob, dx: number, dz: number, inLiquid: boolean, maxDrop = 2): boolean {
   const bx = Math.floor(m.x + dx * (m.w / 2 + 0.55)), bz = Math.floor(m.z + dz * (m.w / 2 + 0.55));
   const feet = Math.floor(m.y + 0.01);
-  for (let cy = feet + 1; cy >= feet - 3; cy--) {
+  for (let cy = feet + 1; cy >= feet - maxDrop - 1; cy--) {
     const def = BLOCKS[world.getBlock(bx, cy, bz)];
     if (def.liquid) return inLiquid && def.name === 'water';
-    if (def.solid) return cy >= feet - 2;
+    if (def.solid) return cy >= feet - maxDrop;
   }
   return false;
 }
 
 /** Safe to move in direction (dx,dz)? Checks the diagonal AND each axis on its own, so walking diagonally can't clip a pond or cliff corner. */
-export function safeDir(world: World, m: Mob, dx: number, dz: number, inLiquid: boolean): boolean {
-  if (!safeAhead(world, m, dx, dz, inLiquid)) return false;
-  if (Math.abs(dx) > 0.2 && !safeAhead(world, m, Math.sign(dx), 0, inLiquid)) return false;
-  if (Math.abs(dz) > 0.2 && !safeAhead(world, m, 0, Math.sign(dz), inLiquid)) return false;
+export function safeDir(world: World, m: Mob, dx: number, dz: number, inLiquid: boolean, maxDrop = 2): boolean {
+  if (!safeAhead(world, m, dx, dz, inLiquid, maxDrop)) return false;
+  if (Math.abs(dx) > 0.2 && !safeAhead(world, m, Math.sign(dx), 0, inLiquid, maxDrop)) return false;
+  if (Math.abs(dz) > 0.2 && !safeAhead(world, m, 0, Math.sign(dz), inLiquid, maxDrop)) return false;
   return true;
 }
 
@@ -64,16 +65,47 @@ function pickFlee(m: Mob, fromX: number, fromZ: number, rnd: () => number): void
   dx = 0; dz = 0;
 }
 
-export function updateMob(world: World, m: Mob, dt: number, rnd: () => number): void {
+/** What a hostile creature needs to know each tick: where the player is, whether to target them, and how bright the sky currently is. */
+export interface MobCtx { tx: number; ty: number; tz: number; target: boolean; uSky: number; onAttack?: (m: Mob) => void }
+
+/** Light as the player would experience it: sky light scaled by time of day, or block light, whichever is brighter. */
+export function effectiveLight(world: World, x: number, y: number, z: number, uSky: number): number {
+  return Math.max(world.light.get(x, y, z, true) * uSky, world.light.get(x, y, z, false));
+}
+
+export function updateMob(world: World, m: Mob, dt: number, rnd: () => number, ctx?: MobCtx): void {
   m.hurt = Math.max(0, m.hurt - dt); m.knock = Math.max(0, m.knock - dt); m.jumpCd = Math.max(0, m.jumpCd - dt);
-  m.love = Math.max(0, m.love - dt); m.breedCd = Math.max(0, m.breedCd - dt);
+  m.love = Math.max(0, m.love - dt); m.breedCd = Math.max(0, m.breedCd - dt); m.atkCd = Math.max(0, m.atkCd - dt);
   if (m.baby) { m.age += dt; if (m.age >= 0) growUp(m); }
   const fx = Math.floor(m.x), fz = Math.floor(m.z);
   const inLiquid = !!BLOCKS[world.getBlock(fx, Math.floor(m.y + 0.2), fz)].liquid;
   const inLava = world.getBlock(fx, Math.floor(m.y + 0.2), fz) === Id.LAVA;
   let wantX = 0, wantZ = 0, speed = 0;
 
+  const hd = m.type.hostile;
+  let chaseDist = 99, chaseDy = 0;
+  if (hd && ctx && m.state !== 'dead') {
+    const dx = ctx.tx - m.x, dz = ctx.tz - m.z;
+    chaseDist = Math.hypot(dx, dz); chaseDy = ctx.ty - m.y;
+    const sees = ctx.target && chaseDist < (m.state === 'chase' ? hd.detect * 1.5 : hd.detect) && Math.abs(chaseDy) < 12;
+    if (sees) { m.state = 'chase'; m.tx = ctx.tx; m.tz = ctx.tz; m.timer = 5; }
+    else if (m.state === 'chase') { m.state = 'idle'; m.timer = 1 + rnd() * 2; }
+    if (hd.sun && !inLiquid && effectiveLight(world, fx, Math.floor(m.y + m.h), fz, ctx.uSky) >= 12) { m.hp -= 1.5 * dt; m.hurt = Math.max(m.hurt, 0.15); } // dries out in daylight
+    if (m.state === 'chase' && m.atkCd <= 0 && chaseDist <= hd.reach && Math.abs(chaseDy) < 1.3) { ctx.onAttack?.(m); m.atkCd = hd.cooldown; }
+    if (hd.leap && m.state === 'chase' && m.onGround && m.jumpCd <= 0 && chaseDist > 2.2 && chaseDist < 5) { // pounce
+      m.vx = (dx / chaseDist) * 7; m.vz = (dz / chaseDist) * 7; m.vy = 6.5; m.knock = 0.4; m.jumpCd = 1.6;
+    }
+  }
+
   if (m.state === 'dead') { m.death += dt; m.vx *= 0.9; m.vz *= 0.9; }
+  else if (m.state === 'chase' && hd) {
+    const dx = m.tx - m.x, dz = m.tz - m.z, d = Math.hypot(dx, dz);
+    if (d > hd.reach * 0.7) { wantX = dx / d; wantZ = dz / d; speed = hd.speed; }
+    else m.heading += Math.max(-9 * dt, Math.min(9 * dt, angDiff(m.heading, Math.atan2(dx, dz))));
+    if (speed > 0 && m.onGround && !safeDir(world, m, wantX, wantZ, inLiquid, 4)) { speed = 0; wantX = wantZ = 0; } // hostiles still stop at lava, water and big drops
+    if (speed > 0) m.heading += Math.max(-9 * dt, Math.min(9 * dt, angDiff(m.heading, Math.atan2(wantX, wantZ))));
+    if (inLava) { m.hp -= 8 * dt; }
+  }
   else {
     m.timer -= dt;
     if (m.state === 'idle') {
@@ -120,6 +152,8 @@ export class MobManager {
   onDeath: ((m: Mob) => void) | null = null;
   onLay: ((m: Mob) => void) | null = null;
   onBreed: ((a: Mob, b: Mob, baby: Mob) => void) | null = null;
+  /** A hostile creature landed a hit on the player. */
+  onHit: ((m: Mob) => void) | null = null;
 
   spawn(type: MobType, x: number, y: number, z: number, rnd: () => number = Math.random, hp?: number, heading?: number, babyAge = 0): Mob {
     const m = makeMob(this.nextId++, type, x, y, z, rnd, hp, heading, babyAge);
@@ -128,15 +162,15 @@ export class MobManager {
   }
 
   /** Simulates mobs near the player (others are frozen); removes the dead and the very distant. */
-  update(world: World, dt: number, px: number, pz: number, rnd: () => number = Math.random, simRadius = 64, despawnRadius = 140): void {
+  update(world: World, dt: number, px: number, pz: number, rnd: () => number = Math.random, simRadius = 64, despawnRadius = 140, player?: { y: number; target: boolean; uSky: number }): void {
     this.separate(world, px, pz, simRadius);
     this.breeding(rnd);
     for (let i = this.list.length - 1; i >= 0; i--) {
       const m = this.list[i];
       const d = Math.hypot(m.x - px, m.z - pz);
-      if (d > despawnRadius) { this.list.splice(i, 1); continue; }
+      if (d > despawnRadius || (m.type.hostile && d > 64)) { this.list.splice(i, 1); continue; }
       if (d > simRadius || !world.chunkAt(Math.floor(m.x) >> 4, Math.floor(m.z) >> 4)) continue;
-      updateMob(world, m, dt, rnd);
+      updateMob(world, m, dt, rnd, player ? { tx: px, ty: player.y, tz: pz, target: player.target, uSky: player.uSky, onAttack: (mm) => this.onHit?.(mm) } : undefined);
       if (m.type.id === 'chicken' && !m.baby && m.state !== 'dead') { m.eggT -= dt; if (m.eggT <= 0) { this.onLay?.(m); m.eggT = 300 + rnd() * 300; } }
       if (m.state !== 'dead' && m.hp <= 0) this.kill(m);
       if (m.state === 'dead' && m.death > 0.7) this.list.splice(i, 1);
@@ -202,7 +236,7 @@ export class MobManager {
     const dx = m.x - fromX, dz = m.z - fromZ, l = Math.hypot(dx, dz) || 1;
     m.vx = (dx / l) * 5; m.vz = (dz / l) * 5; m.vy = 5; m.knock = 0.25;
     if (m.hp <= 0) { this.kill(m); return true; }
-    pickFlee(m, fromX, fromZ, rnd);
+    if (m.type.hostile) { m.state = 'chase'; m.timer = 5; } else pickFlee(m, fromX, fromZ, rnd);
     return false;
   }
 
@@ -226,7 +260,7 @@ export class MobManager {
     return best;
   }
 
-  serialize(): RawMob[] { return this.list.filter((m) => m.state !== 'dead').slice(0, 300).map((m) => ({ t: m.type.id, x: m.x, y: m.y, z: m.z, yaw: m.heading, hp: m.hp, a: m.baby ? m.age : 0, sh: m.sheared })); }
+  serialize(): RawMob[] { return this.list.filter((m) => m.state !== 'dead' && !m.type.hostile).slice(0, 300).map((m) => ({ t: m.type.id, x: m.x, y: m.y, z: m.z, yaw: m.heading, hp: m.hp, a: m.baby ? m.age : 0, sh: m.sheared })); }
   restore(raw: RawMob[], rnd: () => number = Math.random): void {
     for (const r of raw) { const t = mobType(r.t); if (t) { const m = this.spawn(t, r.x, r.y, r.z, rnd, r.hp, r.yaw, r.a && r.a < 0 ? r.a : 0); m.sheared = !!r.sh; } }
   }
@@ -273,11 +307,11 @@ export class MobSpawner {
     if (this.acc < interval) return 0;
     this.acc = 0;
     let near = 0;
-    for (const m of mgr.list) if (Math.hypot(m.x - px, m.z - pz) < 80) near++;
+    for (const m of mgr.list) if (!m.type.hostile && Math.hypot(m.x - px, m.z - pz) < 80) near++;
     if (near >= this.cap) return 0;
-    let total = 0; for (const t of MOB_TYPES) total += t.weight;
-    let pick = rnd() * total, type = MOB_TYPES[0];
-    for (const t of MOB_TYPES) { pick -= t.weight; if (pick <= 0) { type = t; break; } }
+    let total = 0; for (const t of PASSIVE_TYPES) total += t.weight;
+    let pick = rnd() * total, type = PASSIVE_TYPES[0];
+    for (const t of PASSIVE_TYPES) { pick -= t.weight; if (pick <= 0) { type = t; break; } }
     const a = rnd() * Math.PI * 2, d = 16 + rnd() * 24;
     const cx = px + Math.sin(a) * d, cz = pz + Math.cos(a) * d;
     const n = type.group[0] + Math.floor(rnd() * (type.group[1] - type.group[0] + 1));
@@ -287,6 +321,54 @@ export class MobSpawner {
         const spot = findSpawnSpot(world, type, cx + (rnd() - 0.5) * 6, cz + (rnd() - 0.5) * 6);
         if (spot) { mgr.spawn(type, spot.x, spot.y, spot.z, rnd); spawned++; break; }
       }
+    }
+    return spawned;
+  }
+}
+
+// ---------------- hostile spawning ----------------
+/** A dark, solid, roomy spot in the column at (x, z): on the surface at night, or on any cave floor. Null if none. */
+export function findHostileSpot(world: World, x: number, z: number, uSky: number, rnd: () => number, minDist: { x: number; y: number; z: number } | null = null): { x: number; y: number; z: number } | null {
+  const bx = Math.floor(x), bz = Math.floor(z), c = world.chunkAt(bx >> 4, bz >> 4);
+  if (!c) return null;
+  const lx = bx & 15, lz = bz & 15;
+  let top = Math.min(H - 3, c.maxY);
+  while (top > 0 && c.blocks[lx + lz * S + top * S * S] === 0) top--;
+  const found: number[] = []; // every dark, roomy floor in this column: the surface and each cave
+  for (let y = top; y >= 4; y--) {
+    const g = BLOCKS[c.blocks[lx + lz * S + y * S * S]];
+    if (!g || !g.solid || g.liquid || g.name === 'leaves' || g.name === 'ice' || g.shape === 'boxes') continue;
+    const a1 = BLOCKS[c.blocks[lx + lz * S + (y + 1) * S * S]], a2 = BLOCKS[c.blocks[lx + lz * S + (y + 2) * S * S]];
+    if (a1.solid || a1.liquid || a2.solid || a2.liquid) continue;
+    if (effectiveLight(world, bx, y + 1, bz, uSky) > 7) continue;
+    if (minDist && Math.hypot(bx + 0.5 - minDist.x, y + 1 - minDist.y, bz + 0.5 - minDist.z) < 20) continue;
+    found.push(y);
+  }
+  if (!found.length) return null;
+  return { x: bx + 0.5, y: found[Math.floor(rnd() * found.length)] + 1, z: bz + 0.5 };
+}
+
+export class HostileSpawner {
+  private acc = 0;
+  constructor(public cap = 16) {}
+
+  /** Adds a small group 22-44 blocks from the player in a dark place (night on the surface, always underground). */
+  update(world: World, mgr: MobManager, dt: number, px: number, py: number, pz: number, uSky: number, rnd: () => number = Math.random): number {
+    this.acc += dt;
+    if (this.acc < 1.2) return 0;
+    this.acc = 0;
+    let near = 0;
+    for (const m of mgr.list) if (m.type.hostile && Math.hypot(m.x - px, m.z - pz) < 80) near++;
+    if (near >= this.cap) return 0;
+    let total = 0; for (const t of HOSTILE_TYPES) total += t.weight;
+    let pick = rnd() * total, type = HOSTILE_TYPES[0];
+    for (const t of HOSTILE_TYPES) { pick -= t.weight; if (pick <= 0) { type = t; break; } }
+    const a = rnd() * Math.PI * 2, d = 22 + rnd() * 22, cx = px + Math.sin(a) * d, cz = pz + Math.cos(a) * d;
+    const n = type.group[0] + Math.floor(rnd() * (type.group[1] - type.group[0] + 1));
+    let spawned = 0;
+    for (let i = 0; i < n; i++) {
+      const spot = findHostileSpot(world, cx + (rnd() - 0.5) * 6, cz + (rnd() - 0.5) * 6, uSky, rnd, { x: px, y: py, z: pz });
+      if (spot) { mgr.spawn(type, spot.x, spot.y, spot.z, rnd); spawned++; }
     }
     return spawned;
   }

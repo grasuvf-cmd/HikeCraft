@@ -9,7 +9,7 @@ import { stackOf } from '../src/game/inventory';
 import { matchGrid } from '../src/game/crafting';
 import { isNight, MORNING } from '../src/game/sleep';
 import { BABY_TIME } from '../src/game/mobs/mobs';
-import { MOB_TYPES, mobType } from '../src/game/mobs/types';
+import { MOB_TYPES, PASSIVE_TYPES, mobType } from '../src/game/mobs/types';
 import { blockBoxes } from '../src/world/shapes';
 import { MobManager, MobSpawner, cleanMobs, findSpawnSpot, makeMob, safeAhead, updateMob } from '../src/game/mobs/mobs';
 import { SMELTS } from '../src/game/smelting';
@@ -38,7 +38,7 @@ const sim = (w: World, m: ReturnType<typeof makeMob>, seconds: number, dt = 1 / 
 const blockBoxesOf = (w0: World, id: number) => blockBoxes(w0, id, 0, 0, 0, 0)!;
 
 // ---- definitions ----
-check('4 mob types with parts, sane sizes and valid drops/biomes', MOB_TYPES.length === 4 && MOB_TYPES.every((t) => t.parts.length >= 5 && t.w > 0 && t.h > 0 && t.hp > 0 && t.speed > 0 && t.biomes.length > 0 && t.drops.every((d) => getItem(d.id) !== undefined && d.max >= d.min)));
+check('4 passive types with parts, sane sizes, biomes and valid drops (hostile types are tested in smoke-hostile.ts)', PASSIVE_TYPES.length === 4 && PASSIVE_TYPES.every((t) => t.parts.length >= 5 && t.w > 0 && t.h > 0 && t.hp > 0 && t.speed > 0 && t.biomes.length > 0 && t.drops.every((d) => getItem(d.id) !== undefined && d.max >= d.min)));
 check('every model pixel is a valid colour on every face', MOB_TYPES.every((t) => t.parts.every((p) => { for (let f = 0; f < 6; f++) for (let y = 0; y < 16; y += 3) for (let x = 0; x < 16; x += 3) { const c = p.paint(f, x, y, rnd); if (c.length !== 3 || c.some((v) => !(v >= 0 && v <= 255))) return false; } return true; })));
 check('animated parts have pivots inside the model', MOB_TYPES.every((t) => t.parts.filter((p) => p.anim).every((p) => !p.pivot || (Math.abs(p.pivot[0]) < 1 && p.pivot[1] >= 0 && p.pivot[1] < 2))));
 
@@ -132,7 +132,7 @@ for (let i = 0; i < 200; i++) made += sp.update(w, sm, 0.3, 24, 24, rnd);
 check('the spawner fills in a herd but respects the cap', sm.list.length >= 8 && sm.list.length < 18 && made === sm.list.length, `${sm.list.length} animals`);
 check('every spawned animal stands on grass with free space above', sm.list.every((a) => w.getBlock(Math.floor(a.x), 10, Math.floor(a.z)) === Id.GRASS && !BLOCKS[w.getBlock(Math.floor(a.x), 12, Math.floor(a.z))].solid && Math.abs(a.y - 11) < 0.01));
 check('a mix of species appears (weights)', new Set(sm.list.map((a) => a.type.id)).size >= 2);
-check('animals spawn in groups', (() => { const mgx = new MobManager(), sx = new MobSpawner(40); for (let i = 0; i < 6; i++) sx.update(w, mgx, 0.3, 24, 24, rnd); const g = mgx.list.slice(0, 3); return mgx.list.length >= 4 && g.some((a, i) => g.some((b, j) => i !== j && Math.hypot(a.x - b.x, a.z - b.z) < 9)); })());
+check('animals spawn in groups', (() => { const wb = plain(5), mgx = new MobManager(), sx = new MobSpawner(40); for (let i = 0; i < 12; i++) sx.update(wb, mgx, 0.3, 40, 40, rnd); const g = mgx.list.slice(0, 3); return mgx.list.length >= 4 && g.some((a, i) => g.some((b, j) => i !== j && Math.hypot(a.x - b.x, a.z - b.z) < 9)); })());
 check('nothing spawns in a desert (wrong biome) or into unloaded chunks', (() => { const dw = plain(3, Id.GRASS, Biome.DESERT), dm = new MobManager(), ds = new MobSpawner(10); for (let i = 0; i < 100; i++) ds.update(dw, dm, 0.3, 24, 24, rnd); return dm.list.length === 0; })());
 
 // ---- drops, food, cooking ----

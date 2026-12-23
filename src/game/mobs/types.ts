@@ -4,7 +4,7 @@ import { Id } from '../../world/blocks';
 import { Item } from '../items';
 
 export type RGB = [number, number, number];
-export type Anim = 'legA' | 'legB' | 'head' | 'wingL' | 'wingR';
+export type Anim = 'legA' | 'legB' | 'head' | 'wingL' | 'wingR' | 'armA' | 'armB';
 /** One box of a model. Sizes/positions are in blocks, relative to the mob's feet (bottom centre), facing +z. */
 export interface PartDef {
   name: string;
@@ -12,18 +12,22 @@ export interface PartDef {
   pos: [number, number, number];     // centre of the box at rest
   pivot?: [number, number, number];  // joint the part swings around (defaults to its centre)
   anim?: Anim;
+  rest?: [number, number, number];    // rotation (radians) around the pivot when standing still, e.g. arms held forward
   only?: 'woolly' | 'sheared'; // drawn only while the sheep has / lacks its wool
   /** Colour of pixel (x, y) in 0..15 of face 0..5 (+x, -x, +y, -y, +z front, -z back). */
   paint: (face: number, x: number, y: number, r: () => number) => RGB;
 }
-export interface DropDef { id: number; min: number; max: number }
+export interface DropDef { id: number; min: number; max: number; chance?: number }
+/** Hostile behaviour: notices the player within `detect` blocks, chases at `speed`, hits for `dmg` every `cooldown` s when within `reach`. */
+export interface HostileDef { detect: number; dmg: number; reach: number; cooldown: number; speed: number; sun: boolean; leap?: boolean }
 export interface MobType {
   id: string; name: string;
   w: number; h: number; hp: number; speed: number;
   weight: number; group: [number, number];
   biomes: number[]; surfaces: number[];
   drops: DropDef[];
-  breed: number;   // item that puts adults in love / speeds up babies
+  breed: number;   // item that puts adults in love / speeds up babies (passive animals)
+  hostile?: HostileDef;
   parts: PartDef[];
 }
 
@@ -83,6 +87,42 @@ const CHICKEN_PARTS: PartDef[] = [
   { name: 'legR', size: [0.05, 0.22, 0.05], pos: [-0.08, 0.11, 0], pivot: [-0.08, 0.22, 0], anim: 'legB', paint: solid(LEG, 4) },
 ];
 
+// ---- hostile creatures: original designs ----
+/** A tall, stooped humanoid shape used by the shambler and the brute (scaled). */
+function humanoid(skin: RGB, cloth: RGB, eye: RGB, s: number): PartDef[] {
+  const skinP = (f: number, x: number, y: number, r: () => number): RGB => (hash(x >> 1, y >> 1, f + 3) < 0.12 ? jit([skin[0] - 22, skin[1] - 22, skin[2] - 22], 5, r) : jit(skin, 8, r));
+  const clothP = (f: number, x: number, y: number, r: () => number): RGB => (hash(x >> 2, y >> 1, f) < 0.22 ? jit(skin, 8, r) : jit(cloth, 9, r)); // torn cloth with skin showing through
+  const arm = (sx: number, anim: Anim): PartDef => ({ name: `arm${sx}`, size: [0.2 * s, 0.68 * s, 0.2 * s], pos: [sx * 0.37 * s, 1.04 * s, 0], pivot: [sx * 0.37 * s, 1.38 * s, 0], anim, rest: [-1.38, 0, 0], paint: (f, x, y, r) => (y > 9 ? skinP(f, x, y, r) : clothP(f, x, y, r)) });
+  const leg = (sx: number, anim: Anim): PartDef => ({ name: `leg${sx}`, size: [0.22 * s, 0.7 * s, 0.22 * s], pos: [sx * 0.13 * s, 0.35 * s, 0], pivot: [sx * 0.13 * s, 0.7 * s, 0], anim, paint: (f, x, y, r) => (y > 11 ? clothP(f, x, y, r) : jit([cloth[0] - 30, cloth[1] - 30, cloth[2] - 30], 6, r)) });
+  return [
+    { name: 'torso', size: [0.52 * s, 0.72 * s, 0.3 * s], pos: [0, 1.06 * s, 0], paint: clothP },
+    { name: 'head', size: [0.46 * s, 0.46 * s, 0.46 * s], pos: [0, 1.66 * s, 0.04 * s], pivot: [0, 1.42 * s, 0], anim: 'head', paint: (f, x, y, r) => {
+      if (f === 4) { // face: hollow dark sockets with a glowing pupil, a rough mouth line
+        if (y >= 5 && y <= 7 && ((x >= 3 && x <= 5) || (x >= 10 && x <= 12))) return y === 6 && (x === 4 || x === 11) ? eye : [26, 30, 28];
+        if (y === 11 && x >= 4 && x <= 11) return [34, 30, 28];
+      }
+      return skinP(f, x, y, r);
+    } },
+    arm(1, 'armA'), arm(-1, 'armB'), leg(1, 'legA'), leg(-1, 'legB'),
+  ];
+}
+
+/** Low, wide six-legged creature: dark shell, pale markings, four amber eyes. */
+function skitterParts(): PartDef[] {
+  const SHELL: RGB = [40, 46, 72], MARK: RGB = [150, 160, 192], EYE: RGB = [236, 192, 62];
+  const shell = (f: number, x: number, y: number, r: () => number): RGB => ((x % 5 === 2 && y > 3) ? jit(MARK, 8, r) : jit(SHELL, 8, r));
+  const parts: PartDef[] = [
+    { name: 'body', size: [0.8, 0.36, 1.0], pos: [0, 0.42, 0.05], paint: shell },
+    { name: 'abdomen', size: [0.6, 0.32, 0.55], pos: [0, 0.46, -0.65], paint: (f, x, y, r) => (hash(x >> 1, y >> 1, f) < 0.25 ? jit(MARK, 8, r) : jit([54, 60, 90], 8, r)) },
+    { name: 'head', size: [0.46, 0.32, 0.4], pos: [0, 0.42, 0.66], pivot: [0, 0.4, 0.52], anim: 'head', paint: (f, x, y, r) => (f === 4 && y === 5 && (x === 2 || x === 5 || x === 10 || x === 13) ? EYE : jit([30, 34, 56], 6, r)) },
+  ];
+  for (const sx of [1, -1]) for (let i = 0; i < 3; i++) {
+    const z = -0.3 + i * 0.35;
+    parts.push({ name: `leg${sx}${i}`, size: [0.5, 0.07, 0.07], pos: [sx * 0.65, 0.3, z], pivot: [sx * 0.4, 0.4, z], anim: (i + (sx > 0 ? 0 : 1)) % 2 ? 'legA' : 'legB', rest: [0, 0, -0.5 * sx], paint: solid([28, 32, 52], 6) });
+  }
+  return parts;
+}
+
 const B = Biome;
 export const MOB_TYPES: MobType[] = [
   { id: 'cow', name: 'Cow', w: 0.9, h: 1.4, hp: 10, speed: 1.0, weight: 8, group: [2, 4], biomes: [B.PLAINS, B.FOREST, B.TAIGA, B.SAVANNA, B.SNOWY, B.MOUNTAINS], surfaces: [Id.GRASS, Id.SNOW],
@@ -94,4 +134,17 @@ export const MOB_TYPES: MobType[] = [
   { id: 'chicken', name: 'Chicken', w: 0.4, h: 0.7, hp: 4, speed: 1.4, weight: 10, group: [2, 4], biomes: [B.PLAINS, B.FOREST, B.JUNGLE, B.SAVANNA, B.TAIGA], surfaces: [Id.GRASS],
     drops: [{ id: Item.FEATHER, min: 0, max: 2 }, { id: Item.RAW_CHICKEN, min: 1, max: 1 }], breed: Item.SEEDS, parts: CHICKEN_PARTS },
 ];
+MOB_TYPES.push(
+  { id: 'shambler', name: 'Shambler', w: 0.6, h: 1.9, hp: 20, speed: 1.0, weight: 10, group: [1, 3], biomes: [], surfaces: [], breed: 0,
+    hostile: { detect: 16, dmg: 3, reach: 1.25, cooldown: 1.0, speed: 2.5, sun: true },
+    drops: [{ id: Item.TATTERED_CLOTH, min: 0, max: 2 }, { id: Item.IRON_INGOT, min: 1, max: 1, chance: 0.05 }], parts: humanoid([112, 138, 104], [96, 74, 56], [200, 58, 44], 1) },
+  { id: 'skitter', name: 'Skitter', w: 0.9, h: 0.6, hp: 14, speed: 1.0, weight: 8, group: [1, 2], biomes: [], surfaces: [], breed: 0,
+    hostile: { detect: 18, dmg: 2, reach: 1.1, cooldown: 0.8, speed: 3.6, sun: false, leap: true },
+    drops: [{ id: Item.SILK_THREAD, min: 0, max: 2 }], parts: skitterParts() },
+  { id: 'brute', name: 'Brute', w: 0.8, h: 2.55, hp: 30, speed: 1.0, weight: 3, group: [1, 1], biomes: [], surfaces: [], breed: 0,
+    hostile: { detect: 14, dmg: 5, reach: 1.6, cooldown: 1.3, speed: 2.0, sun: true },
+    drops: [{ id: Item.TATTERED_CLOTH, min: 1, max: 3 }, { id: Item.IRON_INGOT, min: 1, max: 2, chance: 0.3 }], parts: humanoid([150, 120, 98], [70, 60, 66], [236, 190, 60], 1.35) },
+);
+export const PASSIVE_TYPES = MOB_TYPES.filter((t) => !t.hostile);
+export const HOSTILE_TYPES = MOB_TYPES.filter((t) => !!t.hostile);
 export const mobType = (id: string): MobType | undefined => MOB_TYPES.find((t) => t.id === id);

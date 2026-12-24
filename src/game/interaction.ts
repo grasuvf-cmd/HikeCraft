@@ -5,6 +5,7 @@ import { breakTime, rollDrops } from '../world/blockProps';
 import { CHUNK_HEIGHT } from '../world/chunk';
 import { getItem, Item, type ItemDef } from './items';
 import { FULL_BLOCK_OF_SLAB, DIR_VEC } from '../world/shapes';
+import { equip } from './armor';
 import type { Stack } from './inventory';
 import type { Input } from './input';
 import type { Player } from './player';
@@ -89,12 +90,22 @@ export class Interaction {
       }
     } else this.mining = null;
 
+    // ---- right button with armor in hand: put it on (swapping what you wear) ----
+    const equipped = !!(input.buttons.has(2) && held && def?.armor && c.mode === 'survival' && this.cooldown <= 0 && (() => {
+      const old = equip(c.inv, held);
+      if (old === undefined) return false;
+      c.inv.decrement(this.selected);
+      if (old) { const left = c.inv.add(old); if (left) c.drops.spawn(player.body.x, player.body.y + 1, player.body.z, left); }
+      return true;
+    })());
+    if (equipped) this.cooldown = 0.3;
+
     // ---- right button on an animal: feed it or shear it ----
-    const usedOnMob = !!(input.buttons.has(2) && mobTarget && held && def && this.cooldown <= 0 && this.useOnMob(c, mobTarget.mob, held, def));
+    const usedOnMob = !equipped && !!(input.buttons.has(2) && mobTarget && held && def && this.cooldown <= 0 && this.useOnMob(c, mobTarget.mob, held, def));
     if (usedOnMob) this.cooldown = 0.35;
 
     // ---- right button: crafting table / bed / door / eat / place ----
-    if (!usedOnMob && input.buttons.has(2)) {
+    if (!equipped && !usedOnMob && input.buttons.has(2)) {
       const hb = h ? world.getBlock(h.x, h.y, h.z) : 0;
       if (h && (hb === Id.BED_FOOT || hb === Id.BED_HEAD)) {
         if (this.cooldown <= 0) { this.cooldown = 0.6; c.sleep(h.x, h.y, h.z); }

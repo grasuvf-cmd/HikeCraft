@@ -18,7 +18,8 @@ import { TickState, runRandomTicks } from '../world/ticks';
 import { blockBoxes, boundsOf } from '../world/shapes';
 import { entityKey } from '../world/blockEntity';
 import { restoreEntities, serializeEntities, tickBlockEntities } from './entities';
-import { MobManager, MobSpawner } from './mobs/mobs';
+import { MobManager, MobSpawner, HostileSpawner } from './mobs/mobs';
+import { armorPoints, reduceDamage, wearArmor } from './armor';
 import { isNight, MORNING } from './sleep';
 import { DIR_VEC } from '../world/shapes';
 import { Item } from './items';
@@ -52,6 +53,7 @@ export class Game {
   readonly drops: DropManager;
   readonly mobs = new MobManager();
   private spawner = new MobSpawner();
+  private hostileSpawner = new HostileSpawner();
   private mobRenderer: MobRenderer;
   player: Player;
   ui: UiState = 'none';
@@ -85,7 +87,7 @@ export class Game {
     this.player = meta.player ? Player.restore(this.world, meta.player) : sp;
     if (this.mode === 'survival') this.player.flying = false;
 
-    this.inv = Inventory.restore(meta.inventory);
+    this.inv = Inventory.restore(meta.inventory, meta.armor);
     this.vitals.health = meta.health; this.vitals.hunger = meta.hunger; this.vitals.saturation = meta.saturation;
     this.interaction.selected = meta.selected;
     this.drops = new DropManager(this.scene, this.world, sh.atlas, sh.mats.flat);
@@ -98,7 +100,13 @@ export class Game {
     this.mobRenderer = new MobRenderer(this.scene);
     this.mobs.onDeath = (m) => {
       if (this.mode !== 'survival') return;
-      for (const d of m.type.drops) { const n = d.min + Math.floor(Math.random() * (d.max - d.min + 1)); if (n > 0) this.drops.spawn(m.x, m.y + 0.4, m.z, { id: d.id, n, dmg: 0 }); }
+      for (const d of m.type.drops) { if (d.chance !== undefined && Math.random() >= d.chance) continue; const n = d.min + Math.floor(Math.random() * (d.max - d.min + 1)); if (n > 0) this.drops.spawn(m.x, m.y + 0.4, m.z, { id: d.id, n, dmg: 0 }); }
+    };
+    this.mobs.onHit = (m) => { // a hostile creature reached the player
+      if (this.mode !== 'survival' || this.vitals.dead) return;
+      const hd = m.type.hostile!, before = this.vitals.health;
+      this.vitals.damage(reduceDamage(hd.dmg, armorPoints(this.inv)), 'mob');
+      if (this.vitals.health < before) { wearArmor(this.inv, hd.dmg); this.player.applyKnock(m.x, m.z, hd.dmg >= 5 ? 8 : 6); }
     };
     this.screen = new InventoryScreen(sh.atlas, this.inv, {
       mode: () => this.mode,
@@ -190,14 +198,16 @@ export class Game {
         if (this.vitals.dead) this.die();
       }
       this.drops.update(dt, b.x, b.y, b.z, this.inv);
-      this.mobs.update(this.world, dt, b.x, b.z);
+      const uSky = 0.32 + 0.68 * this.sky.daylight;
+      this.mobs.update(this.world, dt, b.x, b.z, Math.random, 64, 140, { y: b.y, target: survival && !this.vitals.dead, uSky });
       this.spawner.update(this.world, this.mobs, dt, b.x, b.z);
+      if (survival) this.hostileSpawner.update(this.world, this.mobs, dt, b.x, b.y, b.z, uSky);
       runRandomTicks(this.world, this.tickState, dt, Math.floor(b.x / CHUNK_SIZE), Math.floor(b.z / CHUNK_SIZE));
     }
     if (playing || this.ui === 'chest' || this.ui === 'furnace') tickBlockEntities(this.world, dt);
     if (this.ui === 'chest' || this.ui === 'furnace') this.screen.tick();
     hotbar.update(this.inv, this.interaction.selected);
-    if (survival) this.sh.hud.update(this.vitals);
+    if (survival) this.sh.hud.update(this.vitals, armorPoints(this.inv));
 
     if (this.vitals.hurtCount !== this.hurtSeen) { this.hurtSeen = this.vitals.hurtCount; this.hurtAlpha = 0.55; }
     this.hurtAlpha = Math.max(0, this.hurtAlpha - dt * 1.6);
@@ -259,7 +269,7 @@ export class Game {
       const v = this.vitals;
       this.meta = {
         ...this.meta, lastPlayed: Date.now(), player: this.player.state(), selected: this.interaction.selected, time: this.sky.time,
-        inventory: this.inv.serialize(), health: v.dead ? 20 : Math.max(1, v.health), hunger: v.hunger, saturation: v.saturation, spawn: this.spawn, drops: this.drops.serialize(), blockEntities: serializeEntities(this.world), mobs: this.mobs.serialize(), bed: this.bed,
+        inventory: this.inv.serialize(), armor: this.inv.serializeArmor(), health: v.dead ? 20 : Math.max(1, v.health), hunger: v.hunger, saturation: v.saturation, spawn: this.spawn, drops: this.drops.serialize(), blockEntities: serializeEntities(this.world), mobs: this.mobs.serialize(), bed: this.bed,
       };
       await store.saveAll(this.meta, recs);
       this.world.markWritten(recs);

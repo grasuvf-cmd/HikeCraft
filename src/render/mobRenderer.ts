@@ -85,12 +85,17 @@ export class MobRenderer {
       const swing = Math.sin(m.walk) * Math.min(1, Math.hypot(m.vx, m.vz) / 0.6) * 0.75;
       for (const { g: pg, part } of rig.pivots) {
         pg.visible = !part.only || (part.only === 'sheared' ? m.sheared : !m.sheared);
+        const rs = part.rest ?? [0, 0, 0];
+        pg.rotation.set(rs[0], rs[1], rs[2]);
+        const lunge = m.type.hostile && m.atkCd > m.type.hostile.cooldown - 0.25 ? 0.5 : 0; // arms snap forward right after a hit
         switch (part.anim) {
-          case 'legA': pg.rotation.x = swing; break;
-          case 'legB': pg.rotation.x = -swing; break;
-          case 'head': pg.rotation.x = Math.sin(this.time * 0.9 + m.id) * 0.06 + (m.state === 'idle' ? 0.12 * Math.max(0, Math.sin(this.time * 0.4 + m.id * 3)) : 0); break;
-          case 'wingL': pg.rotation.z = (m.onGround ? 0.08 : Math.sin(this.time * 34 + m.id) * 0.9 + 0.5); break;
-          case 'wingR': pg.rotation.z = -(m.onGround ? 0.08 : Math.sin(this.time * 34 + m.id) * 0.9 + 0.5); break;
+          case 'legA': pg.rotation.x += swing; break;
+          case 'legB': pg.rotation.x -= swing; break;
+          case 'armA': pg.rotation.x += swing * 0.4 + lunge; break;
+          case 'armB': pg.rotation.x -= swing * 0.4 - lunge; break;
+          case 'head': pg.rotation.x += Math.sin(this.time * 0.9 + m.id) * 0.06 + (m.state === 'idle' ? 0.12 * Math.max(0, Math.sin(this.time * 0.4 + m.id * 3)) : 0); break;
+          case 'wingL': pg.rotation.z += (m.onGround ? 0.08 : Math.sin(this.time * 34 + m.id) * 0.9 + 0.5); break;
+          case 'wingR': pg.rotation.z -= (m.onGround ? 0.08 : Math.sin(this.time * 34 + m.id) * 0.9 + 0.5); break;
         }
       }
       const bx = Math.floor(m.x), by = Math.floor(m.y + m.h * 0.5), bz = Math.floor(m.z);

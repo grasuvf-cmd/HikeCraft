@@ -1,7 +1,7 @@
 // Original procedural pixel-art textures drawn to a canvas atlas (no external assets).
 import * as THREE from 'three';
 import { blockTextureNames } from '../world/blocks';
-import { itemIconNames, TOOL_MATERIALS, type ToolType } from '../game/items';
+import { itemIconNames, TOOL_MATERIALS, ARMOR_MATERIALS, ARMOR_SLOTS, type ToolType } from '../game/items';
 import { TINTED, TINTS } from '../world/biomes';
 import type { UVRect } from './mesher';
 
@@ -164,6 +164,19 @@ Object.assign(PAINTERS, ITEM_PAINTERS, {
 });
 
 for (let i = 0; i < 8; i++) PAINTERS[`wheat_${i}`] = wheatStage(i);
+const ARMOR_COLORS: Tint[] = [[150, 96, 54], [214, 214, 220], [250, 222, 72], [96, 220, 214]];
+const ARMOR_SHAPES: [number, number, number][][] = [
+  [[3, 4, 11], [4, 3, 12], [5, 3, 12], [6, 3, 12], [7, 3, 12], [8, 3, 5], [8, 10, 12], [9, 3, 5], [9, 10, 12]],                                   // helmet
+  [[3, 3, 5], [3, 10, 12], [4, 2, 13], [5, 3, 12], [6, 4, 11], [7, 4, 11], [8, 4, 11], [9, 4, 11], [10, 4, 11], [11, 4, 11], [12, 4, 11]],         // chestplate
+  [[3, 4, 11], [4, 4, 11], [5, 4, 11], [6, 4, 11], [7, 4, 7], [7, 8, 11], [8, 4, 7], [8, 8, 11], [9, 4, 7], [9, 8, 11], [10, 4, 7], [10, 8, 11], [11, 4, 6], [11, 9, 11]], // leggings
+  [[6, 3, 6], [7, 3, 6], [8, 3, 6], [9, 3, 6], [10, 2, 7], [11, 2, 7], [6, 9, 12], [7, 9, 12], [8, 9, 12], [9, 9, 12], [10, 9, 13], [11, 9, 13]],   // boots
+];
+ARMOR_MATERIALS.forEach((m, mi) => ARMOR_SLOTS.forEach((slot, si) => {
+  const shape = ARMOR_SHAPES[si];
+  PAINTERS[`item_${m.key}_${slot}`] = layered([{ pts: rows(shape), col: ARMOR_COLORS[mi], amt: 9 }, { pts: rows(shape.slice(-2).map(([y, a, b]) => [y, a, b] as [number, number, number])), col: sc(ARMOR_COLORS[mi], 0.72), amt: 6 }, { pts: [[shape[1][1] + 1, shape[1][0]]], col: sc(ARMOR_COLORS[mi], 1.25), amt: 4 }]);
+}));
+PAINTERS.item_tattered_cloth = layered([{ pts: rows([[4, 4, 11], [5, 3, 12], [6, 3, 12], [7, 3, 12], [8, 3, 12], [9, 4, 12], [10, 5, 11], [11, 5, 9]]), col: [128, 104, 80], amt: 12 }, { pts: [[5, 6], [8, 9], [7, 4], [10, 7]], col: [92, 72, 54], amt: 6 }]);
+PAINTERS.item_silk_thread = layered([{ pts: [...diag(3, 12, 10), ...diag(4, 12, 9)], col: [226, 226, 232], amt: 6 }, { pts: [[3, 13], [4, 13], [12, 3], [13, 3]], col: [190, 192, 200] }]);
 
 export interface Atlas { texture: THREE.CanvasTexture; uv: (name: string) => UVRect; canvas: HTMLCanvasElement }
 

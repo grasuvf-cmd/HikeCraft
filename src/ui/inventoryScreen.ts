@@ -8,7 +8,7 @@ import type { GameMode } from '../save/types';
 import { drawItemIcon, durabilityBar } from './icons';
 
 export type ScreenKind = 'inventory' | 'crafting' | 'chest' | 'furnace';
-type Ref = { t: 'inv'; i: number } | { t: 'craft'; i: number } | { t: 'out' } | { t: 'pal'; id: number } | { t: 'ext'; i: number };
+type Ref = { t: 'inv'; i: number } | { t: 'craft'; i: number } | { t: 'out' } | { t: 'pal'; id: number } | { t: 'ext'; i: number } | { t: 'armor'; i: number };
 interface SlotEl { el: HTMLDivElement; canvas: HTMLCanvasElement; cnt: HTMLSpanElement; dur: HTMLDivElement; ref: Ref; sig: string }
 
 const CSS = `#invscreen{position:fixed;inset:0;z-index:15;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55);font-family:system-ui,sans-serif;color:#fff;user-select:none}
@@ -120,6 +120,7 @@ export class InventoryScreen {
       panel.appendChild(wrap);
     } else {
       const row = document.createElement('div'); row.className = 'craftrow';
+      if (kind === 'inventory') row.appendChild(this.makeGrid(1, [0, 1, 2, 3].map((i): Ref => ({ t: 'armor', i }))));
       row.appendChild(this.makeGrid(this.gw, this.grid.map((_, i): Ref => ({ t: 'craft', i }))));
       const arrow = document.createElement('span'); arrow.className = 'arrow'; arrow.textContent = '➜';
       const out = document.createElement('div'); out.className = 'out'; out.appendChild(this.makeGrid(1, [{ t: 'out' }]));
@@ -148,7 +149,7 @@ export class InventoryScreen {
     const g = document.createElement('div'); g.className = 'grid'; g.style.gridTemplateColumns = `repeat(${cols}, auto)`;
     for (const ref of refs) {
       const el = document.createElement('div'); el.className = 'slot';
-      el.dataset.ref = ref.t === 'inv' || ref.t === 'craft' || ref.t === 'ext' ? `${ref.t}${ref.i}` : ref.t === 'pal' ? `pal${ref.id}` : 'out';
+      el.dataset.ref = ref.t === 'inv' || ref.t === 'craft' || ref.t === 'ext' || ref.t === 'armor' ? `${ref.t}${ref.i}` : ref.t === 'pal' ? `pal${ref.id}` : 'out';
       const canvas = document.createElement('canvas'); canvas.width = TILE; canvas.height = TILE;
       const cnt = document.createElement('span'); cnt.className = 'cnt';
       const dur = document.createElement('div'); dur.className = 'dur'; dur.appendChild(document.createElement('i'));
@@ -170,11 +171,13 @@ export class InventoryScreen {
       case 'out': return this.match ? { ...this.match.result } : null;
       case 'pal': return stackOf(ref.id, maxStack(ref.id));
       case 'ext': return this.ext!.slots[ref.i];
+      case 'armor': return this.inv.armor[ref.i];
     }
   }
   private set(ref: Ref, s: Stack | null): void {
     if (ref.t === 'inv') this.inv.set(ref.i, s); else if (ref.t === 'craft') this.grid[ref.i] = s && s.n > 0 ? s : null;
     else if (ref.t === 'ext') this.ext!.slots[ref.i] = s && s.n > 0 ? s : null;
+    else if (ref.t === 'armor') this.inv.armor[ref.i] = s && s.n > 0 ? s : null;
   }
 
   // ---- clicks ----
@@ -194,6 +197,7 @@ export class InventoryScreen {
 
   /** Furnace slots only accept what they can use; the output slot is take-only. */
   private canPlace(ref: Ref, st: Stack): boolean {
+    if (ref.t === 'armor') return getItem(st.id)?.armor?.slot === ref.i;
     if (ref.t !== 'ext' || this.kind !== 'furnace') return true;
     return ref.i === 0 ? SMELTS[st.id] !== undefined : ref.i === 1 ? FUELS[st.id] !== undefined : false;
   }
@@ -206,7 +210,7 @@ export class InventoryScreen {
       else if (s && cur && sameKind(cur, s) && cur.n + s.n <= maxStack(s.id)) { cur.n += s.n; this.set(ref, null); }
       return;
     }
-    if (cur && ref.t === 'ext' && !this.canPlace(ref, cur)) return;
+    if (cur && (ref.t === 'ext' || ref.t === 'armor') && !this.canPlace(ref, cur)) return;
     if (shift && s) { this.quickMove(ref, s); return; }
     if (button !== 2) {
       if (!cur) { if (s) { this.cursor = s; this.set(ref, null); } }
@@ -222,8 +226,10 @@ export class InventoryScreen {
   }
 
   private quickMove(ref: Ref, s: Stack): void {
-    if (ref.t === 'craft' || ref.t === 'ext') { const left = this.inv.add(s); this.set(ref, left); return; }
+    if (ref.t === 'craft' || ref.t === 'ext' || ref.t === 'armor') { const left = this.inv.add(s); this.set(ref, left); return; }
     if (ref.t !== 'inv') return;
+    const worn = getItem(s.id)?.armor; // shift-click armor to put it on
+    if (worn && !this.ext && this.o.mode() === 'survival' && !this.inv.armor[worn.slot]) { this.inv.armor[worn.slot] = { ...s, n: 1 }; this.inv.decrement(ref.i); return; }
     if (this.ext) { // shift-click from the inventory into the open container
       const e = this.ext, max = maxStack(s.id);
       const range = e.type === 'furnace' ? (SMELTS[s.id] !== undefined && FUELS[s.id] === undefined ? [0] : FUELS[s.id] !== undefined ? [1] : []) : e.slots.map((_, i) => i);
@@ -278,9 +284,9 @@ export class InventoryScreen {
   private paint(el: HTMLElement, canvas: HTMLCanvasElement, cnt: HTMLElement, dur: HTMLElement, s: Stack | null): void {
     drawItemIcon(canvas.getContext('2d')!, this.atlas, s ? s.id : 0);
     cnt.textContent = s && s.n > 1 ? String(s.n) : '';
-    const tool = s ? getItem(s.id)?.tool : undefined;
-    if (s && tool && s.dmg > 0) {
-      const { frac, color } = durabilityBar(s.dmg, tool.durability);
+    const it = s ? getItem(s.id) : undefined, maxD = it?.tool?.durability ?? it?.armor?.durability;
+    if (s && maxD && s.dmg > 0) {
+      const { frac, color } = durabilityBar(s.dmg, maxD);
       dur.style.display = 'block';
       const f = dur.firstElementChild as HTMLElement; f.style.width = `${frac * 100}%`; f.style.background = color;
     } else dur.style.display = 'none';

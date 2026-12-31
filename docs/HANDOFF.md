@@ -1,6 +1,6 @@
 # HANDOFF
 
-> **Status:** Sessions 1-8 and 9a are finished, tested and merged into `main`. Next up: Session 9b (ranged / exploding / teleporting / splitting creatures + bow and arrows), then Sessions 10-13. See `docs/CONTINUING.md` for how to run, test and continue with any tool or account.
+> **Status:** Sessions 1-8 and 9a are finished, tested and merged into `main`. The rest of the work is split into 23 small sessions (10-32): see `docs/ROADMAP.md`. Next up: Session 10 (projectiles + bow and arrows). `docs/CONTINUING.md` explains how to run, test and continue with any tool or account.
 
 Stack: TypeScript + Vite + Three.js. Desktop only, offline, singleplayer. Original procedural assets only. Not for publishing.
 Commands: `npm install`, `npm run dev`, `npm run smoke` (headless tests), `npm run build`.
@@ -82,12 +82,8 @@ Session 9 was split. 9a = the hostile framework + three melee creatures + armor.
 - **Tests:** `scripts/smoke-hostile.ts` (~45 checks: definitions, light rules, spawn spots, chase timing, attack cadence, creative ignore, ponds/cliffs/pits, hurt behaviour, sunlight, leaping, despawn, spawner caps and day/night rules, knockback, all armor maths/equip/wear/break/save/recipes, save v7) and `scripts/browser/hostile.py` (real browser: lineup, a shambler hitting for 3 and shoving 1.8 blocks, right-click armor, diamond set cutting 3 damage to 0.6, killing a brute with a sword, daylight dry-out, natural night spawning, armor slots + shift-click, death by creature, save/reload). **Visual review of the creature screenshots was NOT done** (the image viewer was failing in that session); only measured behaviour and a pixel-colour spot check were done. Please look at them once (`python3 scripts/browser/hostile.py` writes /tmp/s9_creatures.png, s9_hud.png, s9_inv.png) and tune the models in `game/mobs/types.ts` if anything looks off.
 - **Process note:** the 9a work was once lost because the sandbox was recycled before it was pushed; it was rebuilt from the session history. Commit and push after every step.
 
-## Session 9b - what is left (next)
-1. **Ranged creature + bow/arrows:** a creature that keeps distance and shoots (projectile system: `game/projectiles.ts`, arrows with gravity/collision/damage, stuck-in-block, pickup), a `bow` item (sticks + silk thread), `arrow` item (stick + feather + stone-tip item), hold-to-draw with charge, arrows also usable by the player against all mobs.
-2. **Exploding creature:** hisses and swells when near the player (fuse ~1.5 s), then destroys blocks in a radius (not bedrock/water/obsidian-like), damages with falloff, drops items from broken blocks optionally, can be defused by retreating/killing it.
-3. **Teleporting creature:** blinks near the player, takes damage from water, picks nothing up; **splitting blob:** splits into smaller blobs when killed.
-4. **Tuning:** difficulty setting (peaceful/normal/hard), spawn cap + rates, XP orbs (feeds Session 10), more drops/uses for cloth, sounds hooks (Session 11).
-5. Update tests + browser test + docs, merge.
+## Next: Session 10 (see `docs/ROADMAP.md`)
+The old "Session 9b" checklist was split into Sessions 10-13 in `docs/ROADMAP.md` (projectiles + bow, ranged creature + difficulty, explosions + swelling creature, blinking + splitting creatures + balance). Start with Session 10.
 
 ## Session 8b - FINISHED: breeding, shearing, eggs, beds, polish
 - **Breeding + babies** (`game/mobs/mobs.ts`): right-click an animal with its food (`MobType.breed`: wheat for cow/sheep/pig, seeds for chicken) -> 30 s of love; two adults of the same kind within 8 blocks walk toward each other and produce a baby (half-size body `scale 0.5`, `age = -1200` s, grows into an adult at 0). Parents get a 300 s cooldown; feeding a baby speeds its growth by 10%. Different species never breed; love runs out if no partner comes.
@@ -112,13 +108,7 @@ Session 9 was split. 9a = the hostile framework + three melee creatures + armor.
 - No water flow simulation (static oceans/lakes only), no rivers. No fall damage/drowning/lava damage yet (health arrives in Session 5). Lava/water have no light; real lighting in Session 6. Block breaking is instant (no hardness) until Session 5. Trees can overlap each other and don't cross chunk borders (by design).
 - Mesher/generator still run on the main thread (fine at radius 6, ~9 ms/chunk generation). Worker move is a Session 11 item unless it stutters.
 
-## Roadmap (what each remaining session should contain)
-- **8 Passive mobs (DONE, see above):** entity system (`game/mobs/`: position, velocity, AABB physics reusing `physics.ts`, simple pathfinding/wander AI, despawn rules), spawning by biome + light (`world.light.get`), cow/pig/sheep/chicken (+ horse/wolf/cat optional), drops (raw meat -> furnace -> cooked, leather, feathers, wool), breeding, beds (wool + planks) that set spawn and skip the night, simple procedural models (boxes, original look), mob saving in chunk/world data.
-- **9 Hostile creatures + combat + armor (no bosses; 9a DONE, 9b = ranged/exploding/teleporting/splitting + bow, see above):** ORIGINAL creature designs with their own names and looks (a slow shambling melee creature, a ranged one that shoots, a fast climbing one, a one that swells and bursts, a blinking/teleporting one, a splitting blob...) built with the same `MobType` + procedural-model system; never recreations of another game's characters; light-based night/cave spawning, melee/ranged combat with the existing tool `damage` values, knockback, armor items + crafting, damage reduction, sun-burning undead, difficulty setting.
-- **10 Extra depth:** structures (villages/dungeons/mineshafts/strongholds via the generator + saved as normal blocks), XP + enchanting/brewing-lite, weather (rain/thunder, snow in cold biomes), a second ORIGINAL dimension with its own name, blocks, palette and creatures (needs multiple worlds per save: bump FORMAT_VERSION), more biome content (rivers, caves variety), fishing optional.
-- **11 Audio, UI, settings:** procedural/original sounds + music (WebAudio), settings screen (render distance, FOV, mouse sensitivity, volume, graphics), rebindable keys, gamepad, better title/pause screens, achievements/stats optional.
-- **12 Performance:** greedy meshing, mesh + generation in Web Workers (mesher/generator are already DOM-free), frustum/occlusion culling, LOD or fog tuning, memory budget, profile on real GPUs (smooth lighting/AO cost is unmeasured on real hardware).
-- **13 Desktop packaging:** Tauri (or Electron) wrapper, offline assets, app icon, installers for Windows/macOS/Linux, auto-save-on-quit, optional PWA fallback, save location + backup/export UX, release checklist.
+## Roadmap
+Sessions 1-9a are done (see the session sections above). **Sessions 10-32 are planned in `docs/ROADMAP.md`** as 23 small sessions, each with scope and a definition of done.
 
-## Roadmap (one line per session)
-1 Engine core (done) | 2 Player & interaction (done) | 3 Terrain & biomes (done) | 4 Saving (done) | 5 Inventory & crafting (done) | 6 Lighting, torches, chests, furnace (done) | 7 Shapes (stairs/slabs/doors/fences/ladders), farming, random ticks (done) | 8 Passive mobs: cow/pig/sheep/chicken, drops, cooking, breeding, babies, shearing, eggs, beds (done) | 9a Hostile creatures, damage, armor (done) | 9b Ranged/exploding/teleporting/splitting creatures + bow | 9 Hostile mobs (no bosses) + armor | 10 Extra depth (structures, XP, weather, Nether-style dimension) | 11 Audio/UI/settings (rebindable keys, gamepad) | 12 Performance | 13 Desktop packaging (Tauri/Electron)
+Done so far: 1 Engine core | 2 Player & interaction | 3 Terrain & biomes | 4 Saving | 5 Inventory & crafting | 6 Lighting, torches, chests, furnace | 7 Shapes, farming, random ticks | 8 Passive mobs, breeding, shearing, beds | 9a Hostile creatures, damage, armor.

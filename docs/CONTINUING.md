@@ -14,7 +14,7 @@ npm run build                     # type-check + production build
 Requirements: Node 20+ and a normal desktop browser (Chrome/Edge/Firefox). No other tools needed.
 
 ## 2. Read these, in this order
-1. `docs/HANDOFF.md` - architecture, every finished session, the exact checklist for the unfinished one, known gaps, the roadmap for the rest.
+1. `docs/HANDOFF.md` - architecture, every finished session, known gaps. `docs/ROADMAP.md` - the remaining work as 23 small sessions with scope and a definition of done.
 2. `src/world/blocks.ts` (block registry) and `src/game/items.ts` (item registry) - how content is defined.
 3. The test files in `scripts/` - they double as executable documentation of the rules.
 
@@ -39,7 +39,7 @@ Requirements: Node 20+ and a normal desktop browser (Chrome/Edge/Firefox). No ot
 - Tools that run code on your machine (for example Claude Code, or any agentic coding tool) are the best fit: they can run the dev server, the tests and the browser scripts themselves.
 - Paste this as the first message:
 
-> You are continuing development of HikeCraft, an offline, singleplayer, desktop Minecraft-like voxel game (TypeScript + Vite + Three.js). Read `docs/CONTINUING.md` and `docs/HANDOFF.md` fully before changing anything. Run `npm install`, `npm run smoke` (all suites must pass) and `npm run build`. Then start the next session in the roadmap in HANDOFF.md (Session 9b: ranged/exploding/teleporting/splitting creatures + bow) on a new branch, working in small, tested steps. After each item: run the tests, add tests for new rules, keep `npm run build` green, and commit with a clear message. Respect the "Rules that must not be broken" in CONTINUING.md. Use only original, procedurally generated art and sounds (no copied assets). When the session is done, update HANDOFF.md and merge to `main`.
+> You are continuing development of HikeCraft, an offline, singleplayer, desktop Minecraft-like voxel game (TypeScript + Vite + Three.js). Read `docs/CONTINUING.md` and `docs/HANDOFF.md` fully before changing anything. Run `npm install`, `npm run smoke` (all suites must pass) and `npm run build`. Then start the next session in the roadmap in HANDOFF.md (Session 10: projectiles + bow and arrows; the full plan is in docs/ROADMAP.md) on a new branch, working in small, tested steps. After each item: run the tests, add tests for new rules, keep `npm run build` green, and commit with a clear message. Respect the "Rules that must not be broken" in CONTINUING.md. Use only original, procedurally generated art and sounds (no copied assets). When the session is done, update HANDOFF.md and merge to `main`.
 
 ## 6. Security note
 Never share a GitHub token in a chat or commit it. Create a fine-grained token limited to this one repository, with a short expiry, and delete it when finished.

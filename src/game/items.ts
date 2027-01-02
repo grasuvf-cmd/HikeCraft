@@ -5,10 +5,11 @@ export type ToolType = 'pickaxe' | 'axe' | 'shovel' | 'sword' | 'hoe' | 'shears'
 export interface ToolDef { type: ToolType; tier: number; speed: number; durability: number; damage: number }
 export interface FoodDef { hunger: number; sat: number }
 export interface ArmorDef { slot: number; points: number; durability: number }
-export interface ItemDef { id: number; name: string; icon: string; maxStack: number; block?: number; tool?: ToolDef; food?: FoodDef; armor?: ArmorDef }
+export interface RangedDef { durability: number }
+export interface ItemDef { id: number; name: string; icon: string; maxStack: number; block?: number; tool?: ToolDef; food?: FoodDef; armor?: ArmorDef; ranged?: RangedDef }
 
 export const Item = { STICK: 256, COAL: 257, IRON_INGOT: 258, GOLD_INGOT: 259, DIAMOND: 260, REDSTONE: 261, LAPIS: 262, APPLE: 263, BREAD: 264, DOOR: 300, SEEDS: 301, WHEAT: 302,
-  RAW_BEEF: 303, COOKED_BEEF: 304, RAW_PORKCHOP: 305, COOKED_PORKCHOP: 306, RAW_MUTTON: 307, COOKED_MUTTON: 308, RAW_CHICKEN: 309, COOKED_CHICKEN: 310, LEATHER: 311, FEATHER: 312, SHEARS: 313, BED: 314, EGG: 315, TATTERED_CLOTH: 316, SILK_THREAD: 317 } as const;
+  RAW_BEEF: 303, COOKED_BEEF: 304, RAW_PORKCHOP: 305, COOKED_PORKCHOP: 306, RAW_MUTTON: 307, COOKED_MUTTON: 308, RAW_CHICKEN: 309, COOKED_CHICKEN: 310, LEATHER: 311, FEATHER: 312, SHEARS: 313, BED: 314, EGG: 315, TATTERED_CLOTH: 316, SILK_THREAD: 317, FLINT: 318, BOW: 319, ARROW: 336 } as const;
 
 /** Armor: ids 320-335 = 320 + material*4 + slot (0 helmet, 1 chestplate, 2 leggings, 3 boots). */
 export const ARMOR_BASE = 320;
@@ -55,7 +56,8 @@ plain(Item.RAW_MUTTON, 'raw_mutton', { food: { hunger: 2, sat: 1.2 } }); plain(I
 plain(Item.RAW_CHICKEN, 'raw_chicken', { food: { hunger: 2, sat: 1.2 } }); plain(Item.COOKED_CHICKEN, 'cooked_chicken', { food: { hunger: 6, sat: 7.2 } });
 plain(Item.LEATHER, 'leather'); plain(Item.FEATHER, 'feather'); plain(Item.BED, 'bed'); plain(Item.EGG, 'egg');
 ITEMS.set(Item.SHEARS, { id: Item.SHEARS, name: 'shears', icon: 'item_shears', maxStack: 1, tool: { type: 'shears', tier: 0, speed: 1.5, durability: 238, damage: 1 } });
-plain(Item.TATTERED_CLOTH, 'tattered_cloth'); plain(Item.SILK_THREAD, 'silk_thread');
+plain(Item.TATTERED_CLOTH, 'tattered_cloth'); plain(Item.SILK_THREAD, 'silk_thread'); plain(Item.FLINT, 'flint'); plain(Item.ARROW, 'arrow');
+ITEMS.set(Item.BOW, { id: Item.BOW, name: 'bow', icon: 'item_bow', maxStack: 1, ranged: { durability: 384 } });
 ARMOR_MATERIALS.forEach((m, mi) => ARMOR_SLOTS.forEach((slot, si) => {
   const id = armorId(mi, si);
   ITEMS.set(id, { id, name: `${m.key}_${slot}`, icon: `item_${m.key}_${slot}`, maxStack: 1, armor: { slot: si, points: m.points[si], durability: m.durability[si] } });

@@ -47,6 +47,10 @@ RECIPES.push(
   shaped(['PP', 'PP', 'PP'], { P: '#planks' }, Item.DOOR, 3),
   shaped(['WWW'], { W: Item.WHEAT }, Item.BREAD),
 );
+RECIPES.push(
+  shaped([' ST', 'S T', ' ST'], { S: Item.STICK, T: Item.SILK_THREAD }, Item.BOW),
+  shaped(['F', 'S', 'E'], { F: Item.FLINT, S: Item.STICK, E: Item.FEATHER }, Item.ARROW, 4),
+);
 const ARMOR_INPUT: (number | string)[] = [Item.LEATHER, Item.IRON_INGOT, Item.GOLD_INGOT, Item.DIAMOND];
 ARMOR_INPUT.forEach((m, mi) => {
   const k = { M: m };

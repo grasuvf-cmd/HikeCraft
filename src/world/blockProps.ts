@@ -62,6 +62,7 @@ export function breakTime(id: number, tool: ToolDef | null): number {
 /** Items dropped by breaking `id` (empty if the tool is too weak). */
 export function rollDrops(id: number, tool: ToolDef | null, rnd: () => number = Math.random, meta = 0): { id: number; n: number }[] {
   if (!BLOCKS[id] || !canHarvest(id, tool)) return [];
+  if (id === Id.GRAVEL) return [{ id: rnd() < 0.1 ? Item.FLINT : Id.GRAVEL, n: 1 }]; // gravel sometimes yields flint instead of itself
   if (id === Id.LEAVES && tool?.type === 'shears') return [{ id: Id.LEAVES, n: 1 }]; // shears keep the leaves
   if (id === Id.WHEAT) { // ripe wheat gives wheat + seeds, a young crop only gives its seed back
     if (meta < 7) return [{ id: Item.SEEDS, n: 1 }];

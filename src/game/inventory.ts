@@ -32,6 +32,13 @@ export class Inventory {
     return n > 0 ? { id: s.id, n, dmg: s.dmg } : null;
   }
 
+  /** Removes n items of this kind from anywhere in the inventory. All or nothing: returns false (and changes nothing) if there are fewer than n. */
+  take(id: number, n = 1): boolean {
+    if (this.total(id) < n) return false;
+    for (let i = INV_SIZE - 1; i >= 0 && n > 0; i--) { const s = this.slots[i]; if (s && s.id === id) { const m = Math.min(s.n, n); this.decrement(i, m); n -= m; } }
+    return true;
+  }
+
   total(id: number): number { let t = 0; for (const s of this.slots) if (s && s.id === id) t += s.n; return t; }
   clear(): Stack[] { const all = [...this.slots, ...this.armor].filter((s): s is Stack => !!s); this.slots = this.slots.map(() => null); this.armor = [null, null, null, null]; return all; }
 

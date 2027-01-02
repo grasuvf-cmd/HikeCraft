@@ -20,6 +20,8 @@ import { entityKey } from '../world/blockEntity';
 import { restoreEntities, serializeEntities, tickBlockEntities } from './entities';
 import { MobManager, MobSpawner, HostileSpawner } from './mobs/mobs';
 import { armorPoints, reduceDamage, wearArmor } from './armor';
+import { ProjectileManager } from './projectiles';
+import { ProjectileRenderer } from '../render/projectileRenderer';
 import { isNight, MORNING } from './sleep';
 import { DIR_VEC } from '../world/shapes';
 import { Item } from './items';
@@ -54,6 +56,8 @@ export class Game {
   readonly mobs = new MobManager();
   private spawner = new MobSpawner();
   private hostileSpawner = new HostileSpawner();
+  readonly projectiles = new ProjectileManager();
+  private arrows: ProjectileRenderer;
   private mobRenderer: MobRenderer;
   player: Player;
   ui: UiState = 'none';
@@ -98,6 +102,7 @@ export class Game {
     this.mobs.restore(meta.mobs);
     this.mobs.onLay = (m) => { if (this.mode === 'survival') this.drops.spawn(m.x, m.y + 0.3, m.z, { id: Item.EGG, n: 1, dmg: 0 }); };
     this.mobRenderer = new MobRenderer(this.scene);
+    this.arrows = new ProjectileRenderer(this.scene);
     this.mobs.onDeath = (m) => {
       if (this.mode !== 'survival') return;
       for (const d of m.type.drops) { if (d.chance !== undefined && Math.random() >= d.chance) continue; const n = d.min + Math.floor(Math.random() * (d.max - d.min + 1)); if (n > 0) this.drops.spawn(m.x, m.y + 0.4, m.z, { id: d.id, n, dmg: 0 }); }
@@ -187,7 +192,7 @@ export class Game {
     if (playing && this.ui === 'none') {
       const p = this.player, b = p.body;
       p.update(dt, input, this.world, { canFly: !survival, canSprint: !survival || this.vitals.hunger > 6 });
-      this.interaction.update(dt, input, p, this.world, { mode: this.mode, inv: this.inv, vitals: this.vitals, drops: this.drops, mobs: this.mobs, sleep: (x, y, z) => this.sleep(x, y, z), openContainer: (k, x, y, z) => this.openContainer(k, x, y, z) });
+      this.interaction.update(dt, input, p, this.world, { mode: this.mode, inv: this.inv, vitals: this.vitals, drops: this.drops, mobs: this.mobs, projectiles: this.projectiles, sleep: (x, y, z) => this.sleep(x, y, z), openContainer: (k, x, y, z) => this.openContainer(k, x, y, z) });
       if (survival) {
         const id = (dy: number) => this.world.getBlock(Math.floor(b.x), Math.floor(b.y + dy), Math.floor(b.z));
         const cactus = [[0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]].some(([ox, oz]) => [0.3, 1.2].some((dy) => this.world.getBlock(Math.floor(b.x + ox), Math.floor(b.y + dy), Math.floor(b.z + oz)) === Id.CACTUS));
@@ -202,6 +207,9 @@ export class Game {
       this.mobs.update(this.world, dt, b.x, b.z, Math.random, 64, 140, { y: b.y, target: survival && !this.vitals.dead, uSky });
       this.spawner.update(this.world, this.mobs, dt, b.x, b.z);
       if (survival) this.hostileSpawner.update(this.world, this.mobs, dt, b.x, b.y, b.z, uSky);
+      this.projectiles.update(this.world, this.mobs, dt, { x: b.x, y: b.y, z: b.z, w: 0.6, h: 1.8 });
+      const got = this.projectiles.collectStuck(b.x, b.y, b.z); // walk up to your arrows to take them back
+      if (got && survival) { const left = this.inv.add(stackOf(Item.ARROW, got)); if (left) this.drops.spawn(b.x, b.y + 1, b.z, left); }
       runRandomTicks(this.world, this.tickState, dt, Math.floor(b.x / CHUNK_SIZE), Math.floor(b.z / CHUNK_SIZE));
     }
     if (playing || this.ui === 'chest' || this.ui === 'furnace') tickBlockEntities(this.world, dt);
@@ -228,6 +236,9 @@ export class Game {
     this.crack.visible = !!m && m.progress > 0.02;
     if (m) { this.crack.position.set(m.x + 0.5, m.y + 0.5, m.z + 0.5); (this.crack.material as THREE.MeshBasicMaterial).opacity = Math.min(0.75, m.progress * 0.8); }
 
+    this.arrows.sync(this.projectiles.list);
+    const bar = document.getElementById('bowdraw');
+    if (bar) { const d = playing ? this.interaction.draw : 0; bar.style.display = d > 0 ? 'block' : 'none'; (bar.firstElementChild as HTMLElement).style.width = `${d * 100}%`; }
     this.mobRenderer.sync(this.mobs.list, this.world, 0.32 + 0.68 * this.sky.daylight, dt);
     this.chunks.update(ex, ez, 2, 3);
     this.sinceGc += dt;
@@ -289,6 +300,9 @@ export class Game {
     this.screen.close();
     this.chunks.disposeAll();
     this.mobRenderer.dispose();
+    this.arrows.dispose();
+    this.projectiles.clear();
+    const bow = document.getElementById('bowdraw'); if (bow) bow.style.display = 'none';
     this.drops.dispose();
     this.scene.clear();
     this.sh.underwater.style.display = 'none';

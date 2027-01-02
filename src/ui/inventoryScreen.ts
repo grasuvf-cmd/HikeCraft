@@ -284,7 +284,7 @@ export class InventoryScreen {
   private paint(el: HTMLElement, canvas: HTMLCanvasElement, cnt: HTMLElement, dur: HTMLElement, s: Stack | null): void {
     drawItemIcon(canvas.getContext('2d')!, this.atlas, s ? s.id : 0);
     cnt.textContent = s && s.n > 1 ? String(s.n) : '';
-    const it = s ? getItem(s.id) : undefined, maxD = it?.tool?.durability ?? it?.armor?.durability;
+    const it = s ? getItem(s.id) : undefined, maxD = it?.tool?.durability ?? it?.armor?.durability ?? it?.ranged?.durability;
     if (s && maxD && s.dmg > 0) {
       const { frac, color } = durabilityBar(s.dmg, maxD);
       dur.style.display = 'block';

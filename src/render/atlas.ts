@@ -176,6 +176,9 @@ ARMOR_MATERIALS.forEach((m, mi) => ARMOR_SLOTS.forEach((slot, si) => {
   PAINTERS[`item_${m.key}_${slot}`] = layered([{ pts: rows(shape), col: ARMOR_COLORS[mi], amt: 9 }, { pts: rows(shape.slice(-2).map(([y, a, b]) => [y, a, b] as [number, number, number])), col: sc(ARMOR_COLORS[mi], 0.72), amt: 6 }, { pts: [[shape[1][1] + 1, shape[1][0]]], col: sc(ARMOR_COLORS[mi], 1.25), amt: 4 }]);
 }));
 PAINTERS.item_tattered_cloth = layered([{ pts: rows([[4, 4, 11], [5, 3, 12], [6, 3, 12], [7, 3, 12], [8, 3, 12], [9, 4, 12], [10, 5, 11], [11, 5, 9]]), col: [128, 104, 80], amt: 12 }, { pts: [[5, 6], [8, 9], [7, 4], [10, 7]], col: [92, 72, 54], amt: 6 }]);
+PAINTERS.item_flint = layered([{ pts: rows([[5, 7, 9], [6, 6, 10], [7, 5, 11], [8, 5, 11], [9, 4, 11], [10, 4, 10], [11, 6, 9]]), col: [74, 78, 86], amt: 10 }, { pts: [[7, 7], [8, 6], [9, 9], [6, 10]], col: [128, 134, 144], amt: 5 }]);
+PAINTERS.item_bow = layered([{ pts: [[9, 2], [10, 2], [11, 3], [12, 4], [13, 5], [13, 6], [14, 7], [14, 8], [13, 9], [13, 10], [12, 11], [11, 12], [10, 13], [9, 13], [10, 3], [12, 5], [13, 7], [13, 8], [12, 10], [10, 12]], col: [142, 100, 56], amt: 10 }, { pts: Array.from({ length: 10 }, (_, i) => [8, 3 + i] as [number, number]), col: [226, 226, 232], amt: 5 }, { pts: [[13, 7], [13, 8]], col: [92, 62, 34], amt: 5 }]);
+PAINTERS.item_arrow = layered([{ pts: diag(3, 13, 10), col: [138, 106, 66], amt: 7 }, { pts: [[12, 3], [13, 3], [13, 4], [14, 2], [12, 2]], col: [96, 102, 112], amt: 8 }, { pts: [[2, 12], [3, 12], [4, 14], [4, 13], [1, 13], [3, 15]], col: [236, 234, 226], amt: 6 }]);
 PAINTERS.item_silk_thread = layered([{ pts: [...diag(3, 12, 10), ...diag(4, 12, 9)], col: [226, 226, 232], amt: 6 }, { pts: [[3, 13], [4, 13], [12, 3], [13, 3]], col: [190, 192, 200] }]);
 
 export interface Atlas { texture: THREE.CanvasTexture; uv: (name: string) => UVRect; canvas: HTMLCanvasElement }

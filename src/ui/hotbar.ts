@@ -48,10 +48,10 @@ body.ingame #hotbar{display:flex}
       this.shown[i] = sig;
       drawItemIcon(this.canvases[i].getContext('2d')!, this.atlas, s ? s.id : 0);
       this.counts[i].textContent = s && s.n > 1 ? String(s.n) : '';
-      const tool = s ? getItem(s.id)?.tool : undefined;
+      const it = s ? getItem(s.id) : undefined, maxD = it?.tool?.durability ?? it?.ranged?.durability ?? it?.armor?.durability;
       const bar = this.bars[i];
-      if (s && tool && s.dmg > 0) {
-        const { frac, color } = durabilityBar(s.dmg, tool.durability);
+      if (s && maxD && s.dmg > 0) {
+        const { frac, color } = durabilityBar(s.dmg, maxD);
         bar.style.display = 'block';
         const fill = bar.firstElementChild as HTMLElement;
         fill.style.width = `${frac * 100}%`; fill.style.background = color;

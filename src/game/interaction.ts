@@ -6,6 +6,7 @@ import { CHUNK_HEIGHT } from '../world/chunk';
 import { getItem, Item, type ItemDef } from './items';
 import { FULL_BLOCK_OF_SLAB, DIR_VEC } from '../world/shapes';
 import { equip } from './armor';
+import { bowShot, DRAW_TIME, MIN_CHARGE, type ProjectileManager } from './projectiles';
 import type { Stack } from './inventory';
 import type { Input } from './input';
 import type { Player } from './player';
@@ -17,7 +18,9 @@ import type { MobManager, Mob } from './mobs/mobs';
 import type { GameMode } from '../save/types';
 
 export const REACH = 6;
-export interface InteractCtx { mode: GameMode; inv: Inventory; vitals: Vitals; drops: DropManager; mobs: MobManager; sleep(x: number, y: number, z: number): void; openContainer(kind: 'crafting' | 'chest' | 'furnace', x: number, y: number, z: number): void }
+/** Right-clicking these does something else, so a bow is not drawn while aiming at them. */
+const INTERACTIVE = new Set<number>([Id.CRAFTING_TABLE, Id.CHEST, Id.FURNACE, Id.FURNACE_LIT, Id.DOOR_LOWER, Id.DOOR_UPPER, Id.BED_FOOT, Id.BED_HEAD]);
+export interface InteractCtx { mode: GameMode; inv: Inventory; vitals: Vitals; drops: DropManager; mobs: MobManager; projectiles: ProjectileManager; sleep(x: number, y: number, z: number): void; openContainer(kind: 'crafting' | 'chest' | 'furnace', x: number, y: number, z: number): void }
 
 /** Hotbar selection, mining (with progress), placing, eating, dropping and opening the crafting table. */
 export class Interaction {
@@ -26,6 +29,9 @@ export class Interaction {
   mining: { x: number; y: number; z: number; progress: number } | null = null;
   eating = 0;
   targetMob: Mob | null = null;
+  /** How far the bow is drawn, 0..1 (for the HUD). */
+  draw = 0;
+  private drawT = -1;
   private attackCd = 0;
   private cooldown = 0;
 
@@ -90,6 +96,16 @@ export class Interaction {
       }
     } else this.mining = null;
 
+    // ---- bow: hold the right button to draw, release to shoot ----
+    const isBow = !!def?.ranged, hasArrow = c.mode === 'creative' || c.inv.total(Item.ARROW) > 0;
+    if (isBow && input.buttons.has(2) && hasArrow && !(h && INTERACTIVE.has(world.getBlock(h.x, h.y, h.z)))) this.drawT = Math.max(0, this.drawT) + dt;
+    else if (this.drawT >= 0) {
+      const charge = this.drawT / DRAW_TIME;
+      if (isBow && held && def && hasArrow && charge >= MIN_CHARGE) this.shoot(player, c, held, def, charge);
+      this.drawT = -1;
+    }
+    this.draw = this.drawT < 0 ? 0 : Math.min(1, this.drawT / DRAW_TIME);
+
     // ---- right button with armor in hand: put it on (swapping what you wear) ----
     const equipped = !!(input.buttons.has(2) && held && def?.armor && c.mode === 'survival' && this.cooldown <= 0 && (() => {
       const old = equip(c.inv, held);
@@ -125,6 +141,16 @@ export class Interaction {
         if (held && def && h && this.cooldown <= 0 && this.use(world, player, c, held, def, h)) this.cooldown = 0.2;
       }
     } else this.eating = 0;
+  }
+
+  private shoot(player: Player, c: InteractCtx, bow: Stack, def: ItemDef, charge: number): void {
+    const [ex, ey, ez] = player.eye(), [dx, dy, dz] = player.dir(), shot = bowShot(charge);
+    c.projectiles.fire('player', ex + dx * 0.4, ey - 0.12 + dy * 0.4, ez + dz * 0.4, dx, dy, dz, shot.speed, shot.dmg);
+    if (c.mode === 'survival') {
+      c.inv.take(Item.ARROW, 1);
+      bow.dmg += 1;
+      if (bow.dmg >= def.ranged!.durability) c.inv.set(this.selected, null);
+    }
   }
 
   /** Right-click on an animal: shears take a sheep's wool, the right food puts adults in love / speeds up babies. */
